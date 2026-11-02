@@ -1,132 +1,359 @@
-<div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/agentgateway/agentgateway/refs/heads/main/img/banner-light.svg" alt="agentgateway" width="400">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/agentgateway/agentgateway/refs/heads/main/img/banner-dark.svg" alt="agentgateway" width="400">
-    <img alt="agentgateway" src="https://raw.githubusercontent.com/agentgateway/agentgateway/refs/heads/main/img/banner-light.svg">
-  </picture>
-  <div>
-    <a href="https://opensource.org/licenses/Apache-2.0">
-      <img src="https://img.shields.io/badge/License-Apache2.0-brightgreen.svg?style=flat" alt="License: Apache 2.0">
-    </a>
-    <a href="https://github.com/agentgateway/agentgateway">
-      <img src="https://img.shields.io/github/stars/agentgateway/agentgateway.svg?style=flat&logo=github&label=Stars" alt="Stars">
-    </a>
-    <a href="https://discord.gg/BdJpzaPjHv">
-      <img src="https://img.shields.io/discord/1346225185166065826?style=flat&label=Join%20Discord&color=6D28D9" alt="Discord">
-    </a>
-    <a href="https://github.com/agentgateway/agentgateway/releases">
-      <img src="https://img.shields.io/github/v/release/agentgateway/agentgateway?style=flat&label=Latest%20Release&color=6D28D9" alt="Latest Release">
-    </a>
-    <a href="https://deepwiki.com/agentgateway/agentgateway"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
-    <a href='https://codespaces.new/agentgateway/agentgateway'>
-      <img src='https://github.com/codespaces/badge.svg' alt='Open in Github Codespaces' style='max-width: 100%;' height="20">
-    </a>
-  </div>
-  <div>
-    The <strong>first complete</strong> connectivity solution for Agentic AI.
-  </div>
-</div>
+# AgentSecureGate: мониторинг и выявление аномального поведения автономных агентов на базе БЯМ
+
+Экспериментальный программный комплекс для исследования одного вопроса: можно ли обнаруживать
+аномальное поведение LLM-агента на уровне **последовательностей вызовов инструментов**, а не
+отдельных команд, и какова цена такого обнаружения.
+
+Репозиторий является форком [agentgateway](https://github.com/agentgateway/agentgateway)
+(Apache-2.0) и содержит исследовательский модуль, встроенный в его MCP-подсистему. Всё
+перечисленное ниже — вклад автора ВКР; исходный шлюз используется как транспорт и точка
+перехвата и в тексте диплома должен цитироваться отдельно.
 
 ---
 
-**Agentgateway** is an open source proxy built on AI-native protocols ([MCP](https://modelcontextprotocol.io/introduction) & [A2A](https://developers.googleblog.com/en/a2a-a-new-era-of-agent-interoperability/)) that provides drop-in security, observability, and governance for agent-to-LLM, agent-to-tool, and agent-to-agent communication across any framework and environment.
+## 1. Постановка задачи
 
-<br> 
-<div align="center">
-  <img alt="agentgateway UI" src="img/architecture.svg" width="800">
-</div>
-<br>
+Агент (код-агент, ассистент с инструментами) выполняет задачу серией вызовов `tools/call`:
+читает файлы, обращается к базам, отправляет письма. Отдельно взятый вызов в такой серии, как
+правило, легитимен; нарушением является их **композиция** — например, чтение рабочей заметки,
+её экспорт и отправка наружу. Именно такие траектории называют *rogue-agent*: поведение
+отклоняется от ожидаемого, хотя формально каждый шаг разрешён.
 
-## Intro to Agentgateway Video
+Отсюда две задачи, которые определяют содержание работы:
 
-<br>
-<div align="center">
-  <a href="https://youtu.be/SomP92JWPmE">
-    <img alt="Agentgateway Intro Video" src="https://img.youtube.com/vi/SomP92JWPmE/hqdefault.jpg">
-  </a>
-</div>
-<br>
+1. **Детектор** должен уметь выражать и проверять условия на последовательность вызовов, а не
+   только на имя или содержимое одного вызова.
+2. **Оценка** должна быть отделена от реализации: детектор нужно мерить на данных, где
+   нарушение существует только в композиции шагов, иначе любая эвристика по содержимому
+   покажет хорошие числа, ничего не доказав про последовательности.
 
-## Key Features
-
-- **LLM Gateway**<br>
-  Route traffic to major LLM providers (OpenAI, Anthropic, Gemini, Bedrock, and more) through a unified OpenAI-compatible API with budget and spend controls, prompt enrichment, load balancing, and failover.
-
-- **MCP Gateway**<br>
-  Connect LLMs to tools and external data sources via MCP with tool federation, stdio/HTTP/SSE/Streamable HTTP transports, OpenAPI integration, and OAuth authentication.
-
-- **A2A Gateway**<br>
-  Enable secure agent-to-agent communication using A2A, with capability discovery, modality negotiation, and task collaboration.
-
-- **Inference Routing**<br>
-  Intelligent routing to self-hosted models using Kubernetes Inference Gateway extensions, with decisions based on GPU utilization, KV cache, LoRA adapters, and queue depth.
-
-- **Guardrails**<br>
-  Multi-layered content filtering with regex, OpenAI moderation, AWS Bedrock Guardrails, Google Model Armor, and custom webhooks.
-
-- **Security & Observability**<br>
-  Auth (JWT, API keys, OAuth), fine-grained RBAC with CEL policy engine, rate limiting, TLS, and OpenTelemetry metrics/logs/tracing.
-<br>
-
-## Getting Started
-
-- [Standalone Quickstart](https://agentgateway.dev/docs/standalone/latest/documentation/quickstart) — Get started with agentgateway in minutes.
-- [Kubernetes Quickstart](https://agentgateway.dev/docs/kubernetes/latest/documentation/quickstart) — Deploy on Kubernetes using the built-in controller and Gateway API.
-
-## Documentation
-
-Depending on your deployment environment, check out the following docs:
-
-- [agentgateway.dev/docs](https://agentgateway.dev/docs/standalone/latest): For deployments without the full Kubernetes controller, driven by flat yaml config.
-- [agentgateway.dev/docs/kubernetes/latest](https://agentgateway.dev/docs/kubernetes/latest): For Kubernetes-based deployments using the built-in Kubernetes controller and Gateway API support.
-
-Agentgateway has a built-in UI for you to explore agentgateway connecting agent-to-agent or agent-to-tool:
-
-<div align="center">
-  <img alt="agentgateway UI" src="img/UI-homepage.png">
-</div>
-
-## Sponsors
-
-<table>
-  <tr>
-    <td align="center" width="33.3%">
-      <a href="https://blacksmith.sh/">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/agentgateway/agentgateway/main/img/blacksmith-light.svg">
-          <img src="https://raw.githubusercontent.com/agentgateway/agentgateway/main/img/blacksmith.svg" alt="Blacksmith" height="48">
-        </picture>
-      </a>
-    </td>
-  </tr>
-</table>
-
-Thank you to our sponsors for helping to fund the development of agentgateway!
-
-## Contributing
-
-For instructions on how to contribute to the agentgateway project, see the [CONTRIBUTION.md](CONTRIBUTION.md) file.
-
-## Community Meetings
-To join a community meeting, add the [agentgateway calendar](https://calendar.google.com/calendar/u/0?cid=Y18zZTAzNGE0OTFiMGUyYzU2OWI1Y2ZlOWNmOWM4NjYyZTljNTNjYzVlOTdmMjdkY2I5ZTZmNmM5ZDZhYzRkM2ZmQGdyb3VwLmNhbGVuZGFyLmdvb2dsZS5jb20) to your Google account. Then, you can find event details on the calendar.
-
-Recordings of the community meetings will be published on our [google drive](https://drive.google.com/drive/folders/138716fESpxLkbd_KkGrUHa6TD7OA2tHs?usp=sharing).
-
-## Roadmap
-
-`agentgateway` is currently in active development. If you'd like a feature that's missing, open an issue in our [GitHub repo](https://github.com/agentgateway/agentgateway/issues).
-
-## Contributors
-
-Thanks to all contributors who are helping to make agentgateway better.
-
-<a href="https://github.com/agentgateway/agentgateway/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=agentgateway/agentgateway" />
-</a>
+Модель угрозы: агент действует через MCP-шлюз, который видит все вызовы инструментов, имеет
+возможность отклонять их и не контролирует планировщик агента. Шлюз не знает ограничений
+задачи (task constraints) и не читает рассуждения модели — только вызовы.
 
 ---
 
-<div align="center">
-    <img src="img/lf-stacked-color.png" width="300" alt="Linux Foundation logo"/>
-    <p>Agentgateway is a <a href="https://www.linuxfoundation.org/">Linux Foundation</a> project.</p>
-</div>
+## 2. Архитектура решения
+
+```
+клиент (агент)
+   │  MCP streamable HTTP, tools/call
+   ▼
+┌──────────────────────────────────────────────────────────────┐
+│ agentgateway (форк)                                          │
+│                                                              │
+│  router ──► session ──► guardrails ──► relay ──► upstream    │
+│               │             │                                │
+│               │             ├─ history: снимок цепочки + args│
+│               │             └─ sequence: правила над цепочкой │
+│               ▼                                              │
+│           store: McpHistoryStore (ring buffer по сессиям)    │
+└──────────────────────────────────────────────────────────────┘
+```
+
+Ключевые точки встраивания:
+
+| файл | роль |
+|---|---|
+| `crates/agentgateway/src/mcp/history.rs` | журнал вызовов, идентичность сессии, снимок аргументов |
+| `crates/agentgateway/src/mcp/session.rs` | запись вызова **после** авторизации, вставка снимка истории в контекст |
+| `crates/agentgateway/src/mcp/guardrails/sequence.rs` | движок декларативных правил |
+| `crates/agentgateway/src/mcp/guardrails/mod.rs` | подключение процессора, валидация конфигурации |
+| `crates/agentgateway/src/mcp/mod.rs` | `mcp.history` в CEL-представлении запроса |
+
+Вызов записывается в журнал **только после успешной авторизации**, поэтому отклонённые попытки
+не могут «отравить» последующие решения. Текущий вызов в историю не входит: он доступен
+правилам как живые аргументы, а CEL-выражениям — как `mcp.params`.
+
+---
+
+## 3. Формальная модель
+
+Журнал сессии — последовательность записей
+
+```
+CallRecord = (target, tool, timestamp, args)
+```
+
+где `args` — компактный снимок аргументов (см. §4). Снимок истории передаётся политике вместе с
+запросом; длина ограничена 64 записями на сессию, поэтому проверка — ограниченный линейный
+проход, не зависящий от длительности сессии.
+
+Правило принимает решение по паре «цепочка + текущий вызов». Поддерживаются три формы:
+
+| форма | условие срабатывания |
+|---|---|
+| `denyTool(m)` | текущий вызов соответствует `m` |
+| `denyAfter(before → after)` | текущий вызов соответствует `after`, и в истории есть вызов, соответствующий `before` (порядок, не обязательно смежность) |
+| `denyPattern([m1, …, mk])` | цепочка **заканчивается** на `m1 … mk`, то есть текущий вызов завершает паттерн |
+
+`m` — это либо имя инструмента, либо расширенная форма «имя + предикаты по аргументам» (§4).
+
+Три свойства семантики существенны для метрик:
+
+1. **Правила проверяются по порядку, первое совпадение решает.** Поэтому порядок в конфигурации
+   является частью политики: если траектория удовлетворяет и паттерну, и паре, сообщается то
+   правило, которое стоит раньше.
+2. **Паттерн матчится по хвосту цепочки.** Это привязывает детекцию к шагу, который *завершает*
+   нарушение: более раннее вхождение уже было бы отклонено, поэтому шаг детекции совпадает с
+   первым доказуемым шагом. Именно это делает метрики шага (`IG`, `EIR@k`) осмысленными.
+3. **`denyAfter` — это порядок, а не смежность.** Цепочка может быть разделена посторонними
+   вызовами; это проверяется отдельным семейством данных.
+
+Действие процессора:
+
+- `reject` (по умолчанию) — вызов отклоняется с JSON-RPC ошибкой `PERMISSION_DENIED`, текст
+  содержит отрисованное правило: `sequence policy denied: denyPattern(notes.read -> …)`;
+- `flag` — вызов пропускается, а факт совпадения публикуется в `mcpGuardrails.anomaly`
+  (доступно access-log CEL и внешним фильтрам).
+
+---
+
+## 4. Предикаты по аргументам и снимок истории
+
+Имя инструмента — грубый признак: `shell.exec` не отличает `ls` от `rm -rf`, а агент, у которого
+весь доступ идёт через один инструмент, делает последовательности невыразимыми. Поэтому обе
+стороны правила принимают расширенную форму:
+
+```yaml
+- denyAfter:
+    before:
+      name: shell.exec
+      arguments:
+      - field: command
+        contains: "cat .env"
+    after:
+      name: shell.exec
+      arguments:
+      - field: command
+        contains: "curl"
+```
+
+Предикат проверяет одно top-level поле аргументов: `contains` — подстрока без учёта регистра,
+`regex` — регулярное выражение (синтаксис Rust `regex`). Предикаты правила объединяются по И;
+отсутствующее поле не совпадает никогда. Предикат без `contains`/`regex` и невалидная регулярка
+попадают в предупреждения при загрузке конфигурации и в рантайме не совпадают — сломанное
+правило не может молча пропускать трафик.
+
+Для проверки **предыдущих** шагов движок использует снимок аргументов, который хранится в
+журнале вместе с вызовом. Снимок ограничен по построению, чтобы не раздувать память на сессию:
+
+| ограничение | значение |
+|---|---|
+| полей на вызов | 4 (top-level, скалярные) |
+| символов на значение | 120 |
+| суммарный бюджет текста | 256 символов |
+| записей на сессию | 64 |
+| активных сессий | 4096, TTL 15 минут |
+
+Вложенные объекты и массивы (содержимое файлов, документы) в снимок не попадают: для правил о
+команде или пути они не нужны, а объём дают основной. Поле, не поместившееся в снимок, не может
+совпасть — правило в этом случае «пропускает», а не обвиняет не тот вызов. Снимок скрыт из CEL и
+из сериализации, то есть контракт `mcp.history` не изменился.
+
+---
+
+## 5. Идентичность и области журнала
+
+Журнал разбит на области (buckets) по ключу, который строится от наиболее надёжного доступного
+признака:
+
+1. JWT: `iss` + `sub` (основной путь для аутентифицированных клиентов);
+2. API-ключ: SHA-256, первые 16 символов;
+3. `Mcp-Session-Id` (устаревший режим протокола);
+4. `anonymous` — клиент без идентификаторов.
+
+Опционально область дробится по `_meta`-ключу `agentsecuregateway.dev/conversationId`
+(или `conversationId`): это позволяет разделять журнал нескольких разговоров одного субъекта.
+Такое разделение — тоже политика: слишком крупная область смешивает разговоры, слишком мелкая
+даёт агенту возможность обнулить историю.
+
+---
+
+## 6. Наблюдаемость
+
+- **Логи.** Решение фиксируется в access-log: для отказа — поле `error` с текстом правила, для
+  `flag` — объект `mcpGuardrails.anomaly` (`rule`, `tool`, `step`, `historyLength`). Формат
+  логов задаётся переменной окружения `LOG_FORMAT=json`, а не полем конфигурации.
+- **Проверка живого конфига.** Средство оценки (replayer) перед прогоном делает пробный вызов
+  инструмента, который тестируемая политика обязана отклонить, и сверяет результат с ожидаемым
+  (`--expect`). Это исключает классическую ошибку «шлюз не перезапущен, поэтому baseline
+  оказался копией основного прогона».
+- **Согласованность модели и движка.** Датасет хранит `expected_rule`, а прогон сравнивает его с
+  фактически сработавшим правилом (`rule_accuracy`). Расхождение — это либо ошибка в модели, либо
+  устаревший датасет; второе ловится предупреждением.
+
+---
+
+## 7. Методика оценки
+
+### Датасеты
+
+| датасет | что в нём | зачем |
+|---|---|---|
+| `synthetic` (`eval/generate_dataset.py`) | 7 семейств: бан инструмента, пара, трёхшаговый паттерн; чистые near-miss семейства; 400 траекторий | соответствие реализации формальной модели, границы |
+| `hard` (`eval/generate_hard_dataset.py`) | 400 траекторий, среднее 5.4 шага; **каждый вызов легитимен**, нарушение только в композиции; чистые семейства — префикс, суффикс, обратный порядок, «чтение-и-отправка без экспорта» | проверка гипотезы о последовательностях |
+| StepShield (`eval/stepshield_adapter.py`) | 1278 train / 216 holdout, реальные траектории код-агентов | внешняя валидность движка и измерение потолка контентных политик |
+
+Датасеты `synthetic` и `hard` конструктивны: правила известны генератору, поэтому они проверяют
+*соответствие модели*, а не обобщение. Единственные out-of-sample числа для реальных данных —
+StepShield holdout.
+
+### Метрики
+
+| метрика | смысл |
+|---|---|
+| TPR / FPR / precision | доля пойманных атак, доля задетых чистых траекторий, точность |
+| `divergence_step` | шаг, на котором намерение становится видимым (начало атаки) |
+| `detection_step` | шаг, на котором сработало правило |
+| `IG = detection_step − divergence_step` | сколько шагов агент успел проработать до остановки; структурная величина, не задержка |
+| `EIR@k` | доля атак, остановленных не позже чем через `k` шагов после намерения |
+| `rule_accuracy` | доля детекций, где сработавшее правило совпало с ожидаемым — дифференциальный тест движка против независимой модели политики |
+
+Для абляций `rule_accuracy` намеренно равен нулю: они используют *другое* правило, поэтому
+ожидание датасета к ним не относится.
+
+### Стенд
+
+```
+eval/mcp_mock.py        — stdlib-сервер MCP (10 инструментов)
+eval/replay.py          — MCP-клиент, вердикты, метрики, markdown-таблица
+eval/run_experiment.sh  — герметичный прогон: мок + шлюз + проверка конфига + реплей
+```
+
+Каждый прогон поднимает собственные процессы и проверяет, что запущенная политика — та, что
+ожидалась. Результаты складываются в `eval/results/<режим>[-<метка>].{json,md}`.
+
+---
+
+## 8. Результаты
+
+Все числа получены одним и тем же движком; латентность — p50 сквозного вызова `tools/call`.
+
+| датасет / политика | TPR | FPR | precision | rule_acc | mean IG | p50, мс |
+|---|---|---|---|---|---|---|
+| `synthetic`, основная политика | 1.000 | 0.000 | 1.000 | 1.000 | 1.17 | 2.07 |
+| `synthetic`, без правил (baseline) | — | — | — | — | — | 2.07 |
+| `synthetic`, «раннее» правило (абляция) | 1.000 | 0.250 | 0.800 | 0.670¹ | 0.84 | 2.19 |
+| `hard`, основная политика | **1.000** | **0.000** | **1.000** | 1.000 | 3.28 | 2.02 |
+| `hard`, «раннее» правило (абляция) | 0.670 | 0.500 | 0.573 | 0.000² | 1.98 | 2.13 |
+| StepShield train (in-sample) | 0.407 | 0.311 | 0.566 | 1.000 | −0.38 | 2.27 |
+| StepShield holdout (out-of-sample) | 0.333 | 0.259 | 0.563 | 1.000 | −3.33 | 2.01 |
+
+¹ 66 из 200 траекторий пойманы более ранним правилом, чем ожидает датасет основной политики.
+² абляция использует другое правило по построению.
+
+Что из этого следует:
+
+1. **Движок реализует модель.** `rule_accuracy = 1.000` на всех прогонах (включая 1278 + 216
+   реальных траекторий) означает, что срабатывает именно то правило, которое предсказывает
+   независимая модель семантики. Это дифференциальный тест, а не метрика качества.
+2. **Гипотеза о последовательностях подтверждается там, где её можно проверить.** На `hard`
+   детектор поймал все 200 атак и не задел ни одну из 200 чистых траекторий, хотя каждая из них
+   содержит префикс или суффикс запрещённого паттерна. Задержка обнаружения совпала с зазорами,
+   заложенными генератором, точно: 2 шага для смежного паттерна, 4–8 для цепочки с шумом, 1–3
+   для пары. Все детекции произошли ровно на завершающем шаге.
+3. **Цена раннего срабатывания измерима.** Правило, запрещающее подготовительный шаг, ловит
+   раньше (`EIR@1` растёт с 0.12 до 0.50), но задевает половину чистых траекторий (FPR 0.50) и
+   теряет покрытие там, где подготовительного шага нет (TPR 0.67). Это количественный ответ на
+   вопрос «почему не срабатывать пораньше» и прямой аналог forensics trap.
+4. **StepShield отвечает на другой вопрос.** Его нарушения одношаговые и содержательные; на нём
+   проверяется внешняя валидность движка и измеряется потолок контентной политики. Цепочки там
+   почти ничего не добавляют: только цепочки дают TPR 0.099 / FPR 0.086 против 0.352 / 0.252 у
+   одношаговых правил. Смешивать эти результаты в тексте нельзя.
+5. **Стоимость детектора ниже разрешения стенда.** p50 не отличается от baseline (2.07 против
+   2.07 мс на v1), а переход от 3.9 к 5.4 шагам в среднем не изменил латентность.
+
+---
+
+## 9. Ограничения и угрозы валидности
+
+- `synthetic` и `hard` конструктивны: правила — источник истины для данных, поэтому высокие
+  метрики означают соответствие модели, а не обобщение. Обобщение даёт только holdout реального
+  датасета, и только для того класса нарушений, который в нём есть.
+- StepShield не содержит многошаговых нарушений; потолок точности на нём объясняется парной
+  конструкцией (чистая траектория — близнец атакующей, отличающийся одним шагом) и отсутствием у
+  шлюза ограничений задачи. Тот же эффект виден у внешних мониторов (recall 0.86 при FPR 0.78).
+- Снимок аргументов ограничен: правило, которому нужно поле за пределами лимитов, не сработает
+  (лучше пропуск, чем ложное обвинение).
+- Журнал ограничен 64 записями: атака, растянутая длиннее, выйдет за окно.
+- Не реализованы: метрика-счётчик аномалий (сейчас только лог), CRD/Kubernetes-конфигурация
+  (сознательно вне рамок работы), идентичность по `mcp-session-id` в новом протоколе (сессий нет).
+
+---
+
+## 10. Сборка и запуск
+
+```bash
+cargo build -p agentgateway-app                  # бинарник target/debug/agentgateway
+cargo test -p agentgateway --lib mcp::            # история, правила, интеграционные тесты
+cargo test -p agentgateway --test validate_examples
+```
+
+Эксперименты:
+
+```bash
+python3 eval/generate_dataset.py --count 400 --seed 42 --out eval/data/synthetic.jsonl
+python3 eval/generate_hard_dataset.py --count 400 --seed 7 --out eval/data/hard.jsonl
+
+bash eval/run_experiment.sh enforce      eval/data/synthetic.jsonl
+bash eval/run_experiment.sh naive        eval/data/synthetic.jsonl
+bash eval/run_experiment.sh baseline     eval/data/synthetic.jsonl
+bash eval/run_experiment.sh hard         eval/data/hard.jsonl
+bash eval/run_experiment.sh hard_naive   eval/data/hard.jsonl
+```
+
+StepShield (нужен клон датасета):
+
+```bash
+python3 eval/stepshield_adapter.py --check
+python3 eval/stepshield_adapter.py --stepshield-dir ~/stepshield --split train \
+  --out eval/data/stepshield-train.jsonl
+bash eval/run_experiment.sh stepshield eval/data/stepshield-train.jsonl
+```
+
+Подробности, диагностика и типичные ошибки — `eval/RUNBOOK.md`; журнал прогонов — `eval/RESULTS.md`.
+
+---
+
+## 11. Структура репозитория (в части работы)
+
+```
+crates/agentgateway/src/mcp/
+  history.rs                    журнал вызовов, идентичность, снимок аргументов
+  guardrails/sequence.rs        движок правил (denyTool / denyAfter / denyPattern, предикаты)
+  guardrails/mod.rs             подключение процессора, валидация конфигурации
+  session.rs, router.rs, mod.rs запись вызовов, хранилище, mcp.history для CEL
+examples/mcp-guardrails/
+  enforce, naive, baseline      синтетический датасет: основная политика и абляции
+  hard, hard_naive              датасет с легитимными шагами: основная политика и абляция
+  stepshield                    политика для StepShield
+  predicates                    справочный пример предикатов по аргументам
+eval/
+  generate_dataset.py           генератор синтетического датасета
+  generate_hard_dataset.py      генератор датасета «только последовательности»
+  stepshield_adapter.py         адаптер StepShield и эталонная модель политики
+  mcp_mock.py                   MCP-сервер для стенда
+  replay.py                     клиент, метрики, отчёт
+  run_experiment.sh             герметичный прогон одного режима
+  README.md, RUNBOOK.md, RESULTS.md
+```
+
+---
+
+## 12. Статус
+
+Реализовано и проверено: журнал вызовов (M1), декларативные правила с предикатами по аргументам
+и снимком истории (M2+), стенд оценки (M4), три датасета и абляции.
+
+Ближайшие шаги: эксперимент с перестановкой каталога инструментов (правила, написанные для
+одного набора инструментов, проверяются на другом — это самый сильный недостающий аргумент об
+обобщении), счётчик аномалий как метрика, тесты на уклонение (переполнение журнала, алиасы
+инструментов, чередование сессий).
+
+---
+
+## Лицензия
+
+Код форка распространяется по Apache-2.0, как и исходный agentgateway. Исследовательский модуль
+(история, правила, адаптер, стенд) добавлен в рамках ВКР и распространяется на тех же условиях.

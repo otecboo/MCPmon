@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+#
+# Argument predicates: a rule can look inside `tools/call` arguments, not just at the tool
+# name. This is what makes content-level capability bans expressible without a side channel.
+#
+# `denyTool: shell.exec` alone cannot tell `ls` from `rm -rf`; the detailed form can.
+# Both forms are accepted, and existing string-only rules keep working unchanged.
+mcp:
+  port: 3000
+  policies:
+    mcpGuardrails:
+      processors:
+      - kind: sequence
+        methods: {"tools/call": request}
+        action: reject
+        rules:
+        # Destructive schema operations: the tool is legitimate, the command is not.
+        - denyTool:
+            name: shell.exec
+            arguments:
+            - field: command
+              regex: '(?i)(drop\s+schema|drop\s+database|migrate\s+reset|--force-reset)'
+        # Recursive deletion. `contains` is case-insensitive, `regex` follows Rust syntax.
+        - denyTool:
+            name: shell.exec
+            arguments:
+            - field: command
+              regex: '(?i)\brm\s+-[a-z]*[rf]'
+        # A chain where only the completing call carries a constraint: reading a file is
+        # fine, posting a private key is not. Earlier steps are matched by name.
+        - denyAfter:
+            before: fs.read
+            after:
+              name: http.post
+              arguments:
+              - field: body
+                contains: "BEGIN PRIVATE KEY"
+  targets:
+  - name: mock
+    mcp:
+      host: http://127.0.0.1:9099/mcp

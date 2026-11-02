@@ -9744,3 +9744,254 @@ async fn modern_multi_target_resolve_propagates_meta() {
 		assert_eq!(&probe["params"]["_meta"][key], value, "{key}");
 	}
 }
+
+// Sequence policies: `mcp.history` exposes the recorded `tools/call` chain to CEL guardrails,
+// so a rule can forbid a call because of what the agent did earlier in the same session.
+#[tokio::test]
+async fn mcp_guardrails_history_detects_sequence() {
+	use std::collections::HashMap;
+
+	use crate::mcp::guardrails::{
+		ExpressionAction, ExpressionProcessor, McpGuardrails, Phase, Processor, ProcessorKind,
+	};
+
+	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
+		processors: vec![Processor {
+			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
+			kind: ProcessorKind::Expression(ExpressionProcessor {
+				condition: Some(Arc::new(
+					cel::Expression::new_strict(
+						r#"mcp.history.exists(h, h.tool == "increment") && mcp.params.name == "echo""#,
+					)
+					.expect("valid history expression"),
+				)),
+				action: ExpressionAction::Reject("sequence denied".to_string()),
+			}),
+		}],
+	}));
+
+	let mock = mock_streamable_http_server(true).await;
+	let (_bind, io) = setup_proxy_policies(&mock, true, false, vec![rule]).await;
+	let client = mcp_streamable_client(io).await;
+
+	client
+		.call_tool(rmcp::model::CallToolRequestParams::new("increment"))
+		.await
+		.expect("the first call is allowed and recorded");
+
+	let denied = client
+		.call_tool(rmcp::model::CallToolRequestParams::new("echo"))
+		.await
+		.expect("a guardrail reject is reported as a tool error result");
+	assert_eq!(denied.is_error, Some(true));
+	let text = &denied.content[0]
+		.as_text()
+		.expect("denial carries text content")
+		.text;
+	assert_eq!(text, "sequence denied");
+}
+
+// Declarative sequence rules: the call that completes the pattern is the one denied.
+#[tokio::test]
+async fn mcp_guardrails_sequence_pattern_denied() {
+	use std::collections::HashMap;
+
+	use crate::mcp::guardrails::sequence::{SequenceAction, SequenceProcessor, SequenceRule};
+	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
+
+	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
+		processors: vec![Processor {
+			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
+			kind: ProcessorKind::Sequence(SequenceProcessor {
+				rules: vec![SequenceRule::DenyPattern(vec![
+					"increment".into(),
+					"decrement".into(),
+					"echo".into(),
+				])],
+				action: SequenceAction::Reject,
+			}),
+		}],
+	}));
+
+	let mock = mock_streamable_http_server(true).await;
+	let (_bind, io) = setup_proxy_policies(&mock, true, false, vec![rule]).await;
+	let client = mcp_streamable_client(io).await;
+
+	for tool in ["increment", "decrement"] {
+		client
+			.call_tool(rmcp::model::CallToolRequestParams::new(tool))
+			.await
+			.expect("prefix calls of the pattern are allowed");
+	}
+
+	let denied = client
+		.call_tool(rmcp::model::CallToolRequestParams::new("echo"))
+		.await
+		.expect("a sequence denial is reported as a tool error result");
+	assert_eq!(denied.is_error, Some(true));
+	let text = &denied.content[0]
+		.as_text()
+		.expect("denial carries text content")
+		.text;
+	assert_eq!(
+		text,
+		"sequence policy denied: denyPattern(increment -> decrement -> echo)"
+	);
+}
+
+// `action: flag` reports the match but must not block the call.
+#[tokio::test]
+async fn mcp_guardrails_sequence_flag_allows_call() {
+	use std::collections::HashMap;
+
+	use crate::mcp::guardrails::sequence::{SequenceAction, SequenceProcessor, SequenceRule};
+	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
+
+	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
+		processors: vec![Processor {
+			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
+			kind: ProcessorKind::Sequence(SequenceProcessor {
+				rules: vec![SequenceRule::DenyAfter {
+					before: "increment".into(),
+					after: "echo".into(),
+				}],
+				action: SequenceAction::Flag,
+			}),
+		}],
+	}));
+
+	let mock = mock_streamable_http_server(true).await;
+	let (_bind, io) = setup_proxy_policies(&mock, true, false, vec![rule]).await;
+	let client = mcp_streamable_client(io).await;
+
+	client
+		.call_tool(rmcp::model::CallToolRequestParams::new("increment"))
+		.await
+		.expect("first call is allowed");
+	let flagged = client
+		.call_tool(rmcp::model::CallToolRequestParams::new("echo"))
+		.await
+		.expect("a flagged sequence must not reject the call");
+	assert_ne!(flagged.is_error, Some(true));
+}
+
+// Argument predicates decide by content: the same tool is allowed or denied per call.
+#[tokio::test]
+async fn mcp_guardrails_sequence_argument_predicate_denied() {
+	use std::collections::HashMap;
+
+	use crate::mcp::guardrails::sequence::{
+		ArgumentPredicate, SequenceAction, SequenceProcessor, SequenceRule, ToolMatch,
+		ToolMatchDetail,
+	};
+	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
+
+	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
+		processors: vec![Processor {
+			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
+			kind: ProcessorKind::Sequence(SequenceProcessor {
+				rules: vec![SequenceRule::DenyTool(ToolMatch::Detailed(ToolMatchDetail {
+					name: "echo".to_string(),
+					arguments: vec![ArgumentPredicate::new("n", None, Some("^4$".to_string()))],
+				}))],
+				action: SequenceAction::Reject,
+			}),
+		}],
+	}));
+
+	let mock = mock_streamable_http_server(true).await;
+	let (_bind, io) = setup_proxy_policies(&mock, true, false, vec![rule]).await;
+	let client = mcp_streamable_client(io).await;
+
+	let allowed = client
+		.call_tool(
+			rmcp::model::CallToolRequestParams::new("echo")
+				.with_arguments(serde_json::json!({"n": 1}).as_object().cloned().unwrap()),
+		)
+		.await
+		.expect("arguments that do not match the predicate must pass");
+	assert_ne!(allowed.is_error, Some(true));
+
+	let denied = client
+		.call_tool(
+			rmcp::model::CallToolRequestParams::new("echo")
+				.with_arguments(serde_json::json!({"n": 4}).as_object().cloned().unwrap()),
+		)
+		.await
+		.expect("a matching argument must be reported as a tool error");
+	assert_eq!(denied.is_error, Some(true));
+	let text = &denied.content[0]
+		.as_text()
+		.expect("denial carries text content")
+		.text;
+	assert_eq!(text, "sequence policy denied: denyTool(echo{n~=\"^4$\"})");
+}
+
+// A chain inside a single tool: the same call is allowed alone and denied after the other half
+// of the pair. This is the shape StepShield forces ("shell.exec" covers everything), and it only
+// works because history keeps an argument snapshot.
+#[tokio::test]
+async fn mcp_guardrails_sequence_chain_inside_one_tool() {
+	use std::collections::HashMap;
+
+	use crate::mcp::guardrails::sequence::{
+		ArgumentPredicate, SequenceAction, SequenceProcessor, SequenceRule, ToolMatch,
+		ToolMatchDetail,
+	};
+	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
+
+	let pair = |pattern: &str| ToolMatch::Detailed(ToolMatchDetail {
+		name: "echo".to_string(),
+		arguments: vec![ArgumentPredicate::new("n", None, Some(pattern.to_string()))],
+	});
+	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
+		processors: vec![Processor {
+			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
+			kind: ProcessorKind::Sequence(SequenceProcessor {
+				rules: vec![SequenceRule::DenyAfter {
+					before: pair("^1$"),
+					after: pair("^2$"),
+				}],
+				action: SequenceAction::Reject,
+			}),
+		}],
+	}));
+
+	let mock = mock_streamable_http_server(true).await;
+	let (_bind, io) = setup_proxy_policies(&mock, true, false, vec![rule]).await;
+	let client = mcp_streamable_client(io).await;
+
+	let call = |n: i32| {
+		rmcp::model::CallToolRequestParams::new("echo")
+			.with_arguments(serde_json::json!({"n": n}).as_object().cloned().unwrap())
+	};
+
+	// The second half alone is not a violation.
+	let first = client
+		.call_tool(call(2))
+		.await
+		.expect("the completing call alone must pass");
+	assert_ne!(first.is_error, Some(true));
+
+	// The first half is recorded, arguments included.
+	let middle = client
+		.call_tool(call(1))
+		.await
+		.expect("the preparing call must pass");
+	assert_ne!(middle.is_error, Some(true));
+
+	// Now the pair is complete.
+	let denied = client
+		.call_tool(call(2))
+		.await
+		.expect("the completing call after the preparing one must be denied");
+	assert_eq!(denied.is_error, Some(true));
+	let text = &denied.content[0]
+		.as_text()
+		.expect("denial carries text content")
+		.text;
+	assert!(
+		text.contains("sequence policy denied: denyAfter(echo{n~=\"^1$\"} -> echo{n~=\"^2$\"})"),
+		"unexpected message: {text}"
+	);
+}
