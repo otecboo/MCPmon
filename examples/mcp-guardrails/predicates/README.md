@@ -26,19 +26,40 @@ All predicates of a rule must match. A missing field never matches. A predicate 
 neither `contains` nor `regex`, or with an invalid regex, is reported by `load_warnings`
 and never matches at runtime — a broken rule cannot silently allow traffic.
 
-`denyAfter` and `denyPattern` compare earlier steps **by name** and evaluate predicates
-for the call being decided: the history records tool names only, so a rule constrains the
-completing call. Extending history with argument snapshots is a separate change.
+Both sides of a chain accept the detailed form. The completing call is matched against its live
+arguments; earlier calls are matched against a bounded snapshot recorded with each history entry:
+
+```yaml
+- denyAfter:
+    before:
+      name: shell.exec
+      arguments:
+      - field: command
+        contains: "cat .env"
+    after:
+      name: shell.exec
+      arguments:
+      - field: command
+        contains: "curl"
+```
+
+This is what makes chains expressible when one tool covers everything: without the snapshot,
+`before: shell.exec` would also match the completing call and the rule would collapse into
+"any command, then curl". The snapshot keeps the first `MAX_ARG_FIELDS` top-level scalar fields,
+truncates each value, and caps the total text per call, so a session's memory stays bounded; a
+field that did not fit simply cannot match.
 
 ## Verified behaviour
 
 ```bash
 cargo test -p agentgateway --lib mcp::guardrails::sequence
-cargo test -p agentgateway --lib mcp::mcp_tests::mcp_guardrails_sequence_argument_predicate_denied
+cargo test -p agentgateway --lib sequence_argument_predicate
+cargo test -p agentgateway --lib mcp::history::tests::argument_snapshot
 ```
 
-The second test goes through the real MCP path: the same tool with `n = 1` passes and
-with `n = 4` is rejected by the predicate.
+`deny_after_can_constrain_both_sides_by_content` is the canonical case: `ls -> pwd` passes,
+`cat .env` alone passes, `curl` alone passes, and `cat .env -> curl` is rejected. The integration
+test drives the same predicate through the real MCP path with the same tool on both sides.
 
 ## Schema
 

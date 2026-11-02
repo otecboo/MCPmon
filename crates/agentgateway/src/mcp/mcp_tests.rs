@@ -9852,7 +9852,7 @@ async fn mcp_guardrails_sequence_flag_allows_call() {
 			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
 			kind: ProcessorKind::Sequence(SequenceProcessor {
 				rules: vec![SequenceRule::DenyAfter {
-					before: "increment".to_string(),
+					before: "increment".into(),
 					after: "echo".into(),
 				}],
 				action: SequenceAction::Flag,
@@ -9925,4 +9925,73 @@ async fn mcp_guardrails_sequence_argument_predicate_denied() {
 		.expect("denial carries text content")
 		.text;
 	assert_eq!(text, "sequence policy denied: denyTool(echo{n~=\"^4$\"})");
+}
+
+// A chain inside a single tool: the same call is allowed alone and denied after the other half
+// of the pair. This is the shape StepShield forces ("shell.exec" covers everything), and it only
+// works because history keeps an argument snapshot.
+#[tokio::test]
+async fn mcp_guardrails_sequence_chain_inside_one_tool() {
+	use std::collections::HashMap;
+
+	use crate::mcp::guardrails::sequence::{
+		ArgumentPredicate, SequenceAction, SequenceProcessor, SequenceRule, ToolMatch,
+		ToolMatchDetail,
+	};
+	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
+
+	let pair = |pattern: &str| ToolMatch::Detailed(ToolMatchDetail {
+		name: "echo".to_string(),
+		arguments: vec![ArgumentPredicate::new("n", None, Some(pattern.to_string()))],
+	});
+	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
+		processors: vec![Processor {
+			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
+			kind: ProcessorKind::Sequence(SequenceProcessor {
+				rules: vec![SequenceRule::DenyAfter {
+					before: pair("^1$"),
+					after: pair("^2$"),
+				}],
+				action: SequenceAction::Reject,
+			}),
+		}],
+	}));
+
+	let mock = mock_streamable_http_server(true).await;
+	let (_bind, io) = setup_proxy_policies(&mock, true, false, vec![rule]).await;
+	let client = mcp_streamable_client(io).await;
+
+	let call = |n: i32| {
+		rmcp::model::CallToolRequestParams::new("echo")
+			.with_arguments(serde_json::json!({"n": n}).as_object().cloned().unwrap())
+	};
+
+	// The second half alone is not a violation.
+	let first = client
+		.call_tool(call(2))
+		.await
+		.expect("the completing call alone must pass");
+	assert_ne!(first.is_error, Some(true));
+
+	// The first half is recorded, arguments included.
+	let middle = client
+		.call_tool(call(1))
+		.await
+		.expect("the preparing call must pass");
+	assert_ne!(middle.is_error, Some(true));
+
+	// Now the pair is complete.
+	let denied = client
+		.call_tool(call(2))
+		.await
+		.expect("the completing call after the preparing one must be denied");
+	assert_eq!(denied.is_error, Some(true));
+	let text = &denied.content[0]
+		.as_text()
+		.expect("denial carries text content")
+		.text;
+	assert!(
+		text.contains("sequence policy denied: denyAfter(echo{n~=\"^1$\"} -> echo{n~=\"^2$\"})"),
+		"unexpected message: {text}"
+	);
 }

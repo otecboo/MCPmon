@@ -20,9 +20,17 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 CONFIG="examples/mcp-guardrails/${MODE}/config.yaml"
-OUT="eval/results/${MODE}.json"
-GW_LOG="eval/results/${MODE}.gateway.log"
-MOCK_LOG="eval/results/${MODE}.mock.log"
+# Two runs of the same mode (train, holdout) must not overwrite each other: the dataset stem
+# supplies a label, so `stepshield-train.jsonl` writes `stepshield-train.json`.
+STEM="$(basename "${DATASET%.jsonl}")"
+LABEL="${3:-}"
+if [ -z "$LABEL" ] && [[ "$STEM" == "$MODE"-* ]]; then
+  LABEL="${STEM#"$MODE"-}"
+fi
+SUFFIX="${LABEL:+-$LABEL}"
+OUT="eval/results/${MODE}${SUFFIX}.json"
+GW_LOG="eval/results/${MODE}${SUFFIX}.gateway.log"
+MOCK_LOG="eval/results/${MODE}${SUFFIX}.mock.log"
 
 case "$MODE" in
   enforce | naive) EXPECT=deny; PROBE_TOOL=shell.exec; PROBE_ARG="" ;;

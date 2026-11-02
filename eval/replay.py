@@ -579,6 +579,18 @@ def main(argv=None) -> int:
         "by_family": families,
         "records": records,
     }
+    if (
+        summary["rule_accuracy"] is not None
+        and summary["rule_accuracy"] < 0.99
+        and not args.quiet
+    ):
+        print(
+            "warning: the rule the gateway reported differs from the dataset's "
+            f"expected_rule ({summary['rule_accuracy']:.3f} agreement). The dataset was "
+            "probably generated with a different policy; re-run the adapter before trusting "
+            "rule_accuracy.",
+            file=sys.stderr,
+        )
     args.out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     markdown_path = args.out.with_suffix(".md")
     markdown_path.write_text(

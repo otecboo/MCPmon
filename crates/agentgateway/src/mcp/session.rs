@@ -675,7 +675,11 @@ impl Session {
 						// Only authorized calls enter the chain, so denied attempts cannot poison
 						// later decisions.
 						if let (Some(store), Some(key)) = (history.as_ref(), history_key.as_ref()) {
-							let record = mcp::history::CallRecord::new(&*service_name, tool);
+							// The snapshot lets a rule constrain earlier steps by content, which is
+							// what makes chains expressible when one tool covers everything.
+							let record = mcp::history::CallRecord::new(&*service_name, tool).with_args(
+								mcp::history::CallArgs::from_map(ctr.params.arguments.as_ref()),
+							);
 							store.record(key.clone(), record);
 						}
 						Box::pin(

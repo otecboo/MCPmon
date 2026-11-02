@@ -5132,14 +5132,14 @@
           "additionalProperties": false
         },
         {
-          "description": "Deny `after` once `before` was called earlier in the same session.",
+          "description": "Deny `after` once `before` was called earlier in the same session.\n\nBoth sides accept the detailed form, so `before` can be constrained by the arguments\nrecorded in the history: `{name: shell.exec, arguments: [{field: command, contains: \"cat .env\"}]}`.",
           "type": "object",
           "properties": {
             "denyAfter": {
               "type": "object",
               "properties": {
                 "before": {
-                  "type": "string"
+                  "$ref": "#/$defs/ToolMatch"
                 },
                 "after": {
                   "$ref": "#/$defs/ToolMatch"

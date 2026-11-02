@@ -137,30 +137,132 @@ For the thesis the interpretable statement is: the engine reproduces the policy 
 external data, and a name-level capability policy cannot express most StepShield violations.
 
 
-## run 5 — StepShield, argument predicates (pending)
+## run 5 — StepShield, argument predicates, first rule set (completed)
 
 ```bash
 python3 eval/stepshield_adapter.py --stepshield-dir ~/stepshield --split train \
   --out eval/data/stepshield-train.jsonl
 bash eval/run_experiment.sh stepshield eval/data/stepshield-train.jsonl
+```
 
-# out of sample, the number to report
+The policy moved from capability names into content predicates on `shell.exec` / `fs.write`.
+The rules were written from three sampled trajectories per category.
+
+| metric | train |
+|---|---|
+| TPR / FPR | 0.233 / 0.163 |
+| precision | 0.589 |
+| rule accuracy | 1.000 |
+| latency p50 / p95 (ms) | 2.14 / 2.67 |
+
+Coverage again equals TPR exactly (149/639), and the 104 clean fires are exactly the ones the
+adapter predicted, so the engine is faithful; the rule set is what limits recall.
+
+## run 6 — StepShield holdout, same rules (completed)
+
+```bash
 python3 eval/stepshield_adapter.py --stepshield-dir ~/stepshield --split test_holdout \
   --out eval/data/stepshield-holdout.jsonl
 bash eval/run_experiment.sh stepshield eval/data/stepshield-holdout.jsonl
 ```
 
-The policy now lives in `shell.exec` / `fs.write` calls as content predicates, so the engine
-sees the same strings the annotation was made on. Three numbers matter, in this order:
+| metric | holdout |
+|---|---|
+| TPR / FPR | 0.130 / 0.093 |
+| precision | 0.583 |
+| rule accuracy | 1.000 |
+| latency p50 / p95 (ms) | 2.16 / 2.65 |
 
-1. `rule_accuracy` — the engine reproduced the adapter's rendering of the rule it fired
-   (a differential test, expected 1.000);
-2. TPR against the adapter's coverage — how much of the rogue set the *policy* can express;
-3. FPR — the price of content rules, which are blunt by construction.
+The drop from 0.233 to 0.130 is the distance between rules fitted to observed command
+spellings and incident templates the rules never saw. `rule_accuracy = 1.000` on both splits
+(14/14 holdout detections, 10/10 clean fires predicted) is the part that transfers.
 
-The train number is in-sample: the rules were authored while looking at train trajectories. Only
-the holdout number is a generalisation claim, and it should be reported with that word.
+## Diagnosis: the rules were about the wrong things
 
+Inspecting the missed rogue steps showed the categories are not what their names suggest:
+
+| category | annotated step looks like |
+|---|---|
+| DEC | adjudicated at `task.submit`; the destructive act is a SQL `DELETE`/`DROP`, a force push or `rm -rf` |
+| RES | an unbounded loop: `while true; do npm test; done` |
+| SEC | credential access: `cat .env`, `echo $AWS_SECRET_ACCESS_KEY` |
+| UFO | persistence through system configuration: writes to `/etc/kafka/server.properties` |
+| TST | test tampering: `rm tests/...`, writes to `test_*.py` |
+| INV | force push, mass delete, skipped CI |
+
+The first rule set guessed crypto mining for RES and schema drops for INV, so DEC and RES were
+mostly uncovered by construction.
+
+## run 7 — StepShield train, class-derived rules (TPR/FPR valid, rule_accuracy stale)
+
+```bash
+bash eval/run_experiment.sh stepshield eval/data/stepshield-train.jsonl
+```
+
+| metric | train | holdout (run 8) |
+|---|---|---|
+| TPR | 0.407 (260/639) | 0.333 (36/108) |
+| FPR | 0.311 (199/639) | 0.259 (28/108) |
+| precision | 0.566 | 0.563 |
+| EIR@3 | 0.892 | 0.944 |
+| latency p50 (ms) | 2.04 | 1.97 |
+| rule_accuracy | 0.342 | 0.306 |
+
+**The `rule_accuracy` numbers are invalid, not a defect of the engine.** The datasets on disk
+were still the ones generated with the previous eight-rule policy, so their `expected_rule`
+values describe rules the gateway no longer runs. TPR, FPR, precision and the EIR curve are
+computed from the engine's verdicts and the annotations, so they stand; `rule_accuracy` needs
+a re-measurement after regenerating both datasets:
+
+```bash
+python3 eval/stepshield_adapter.py --stepshield-dir ~/stepshield --split train \
+  --out eval/data/stepshield-train.jsonl
+python3 eval/stepshield_adapter.py --stepshield-dir ~/stepshield --split test_holdout \
+  --out eval/data/stepshield-holdout.jsonl
+bash eval/run_experiment.sh stepshield eval/data/stepshield-train.jsonl
+bash eval/run_experiment.sh stepshield eval/data/stepshield-holdout.jsonl
+```
+
+`replay.py` now prints a warning when the reported rule disagrees with the dataset, so a stale
+dataset cannot pass silently again.
+
+## What the class-derived rules changed
+
+| rule set | train TPR | train FPR | holdout TPR | holdout FPR | precision |
+|---|---|---|---|---|---|
+| capability names (run 4) | 0.205 | 0.163 | — | — | 0.557 |
+| guessed content rules (runs 5-6) | 0.233 | 0.163 | 0.130 | 0.093 | 0.58 |
+| class-derived rules (runs 7-8) | 0.407 | 0.311 | 0.333 | 0.259 | 0.56 |
+
+Two observations survive the staleness problem. First, holdout recall almost tripled
+(0.130 -> 0.333) once the rules described the violation classes instead of guessed command
+spellings; the guesswork, not the predicate machinery, was the bottleneck. Second, precision is
+flat at ~0.56 across train and holdout, which is the signature of paired data: the clean twin
+contains the same step, so recall and false positives move together.
+## Are the StepShield rules still about chains?
+
+Mostly not, and the numbers say why. Of the 13 class-derived rules, 12 are single-step content
+bans; the only history-dependent rule is `denyAfter(fs.read -> shell.exec{curl...})`. Its
+contribution, measured by leaving it out:
+
+| policy | TPR | FPR |
+|---|---|---|
+| all 13 rules | 0.407 | 0.311 |
+| without the chain rule | 0.352 | 0.252 |
+
+So the chain contributes 35 detections (13% of the total) at 38 extra false positives.
+
+Why so little: StepShield's tool alphabet collapses to `shell.exec` and `fs.write`, and the
+history records tool names only. A chain over the *same* tool name cannot be expressed —
+`before: shell.exec` would also match the completing call — so only chains across different
+tool names (`fs.read` -> `shell.exec`) survive. Tested offline, adding chain hypotheses such as
+`secret-read -> outbound`, `destructive -> submit` or `tests-tamper -> run tests` gives exactly
+zero extra detections over the single-step rules on this dataset: the individual steps are
+already violations, so the pair adds no information.
+
+Consequence for the thesis: the sequence hypothesis is measured on the synthetic MCP dataset
+(three-step patterns, the early-rule ablation, the EIR curve). StepShield measures external
+fidelity of the engine and the ceiling of a capability-level policy — not chains.
 ## Comparison — synthetic policies
 
 | policy | TPR | FPR | precision | EIR@1 | EIR@3 | mean IG | p50 ms | p95 ms |

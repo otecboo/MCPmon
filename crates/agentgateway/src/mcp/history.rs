@@ -56,6 +56,12 @@ pub const MAX_ENTRIES_PER_SESSION: usize = 64;
 pub const MAX_SESSIONS: usize = 4096;
 /// Idle lifetime of a history bucket.
 pub const SESSION_TTL: Duration = Duration::from_mins(15);
+/// Maximum number of argument fields kept per recorded call.
+pub const MAX_ARG_FIELDS: usize = 4;
+/// Maximum number of characters kept per argument value.
+pub const MAX_ARG_VALUE_CHARS: usize = 120;
+/// Budget for all argument text of one recorded call, across fields.
+pub const MAX_ARG_TOTAL_CHARS: usize = 256;
 /// `_meta` key carrying an explicit conversation id on `tools/call`.
 pub const CONVERSATION_ID_META_KEY: &str = "agentsecuregateway.dev/conversationId";
 /// Bare `_meta` key accepted as a convenience for clients that do not namespace keys.
@@ -67,6 +73,84 @@ const KEY_SEPARATOR: char = '\u{1f}';
 /// Length of the API-key digest kept in the identity key.
 const API_KEY_DIGEST_PREFIX: usize = 16;
 
+/// One argument field kept in a snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallArg {
+	/// Top-level field of the call's `arguments` object.
+	pub field: Strng,
+	/// Rendered value, truncated to [`MAX_ARG_VALUE_CHARS`].
+	pub value: Strng,
+}
+
+/// Compact snapshot of a call's arguments, kept so that rules can constrain *earlier* steps.
+///
+/// Without it `denyAfter`/`denyPattern` could compare names only, which makes chain detection
+/// impossible on any agent that reaches everything through one tool (`shell.exec`): the
+/// "before" step would be indistinguishable from the completing one. The snapshot is bounded —
+/// top-level scalar fields only, values truncated, total budget [`MAX_ARG_TOTAL_CHARS`] — because
+/// the store keeps up to [`MAX_ENTRIES_PER_SESSION`] calls for up to [`MAX_SESSIONS`] sessions.
+///
+/// Nested objects and arrays are skipped on purpose: they are the bulk of a payload (file
+/// contents, documents) and are not what predicates over a command or a path need.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CallArgs {
+	pub fields: Vec<CallArg>,
+}
+
+impl CallArgs {
+	/// Builds a snapshot from the call's `arguments` object.
+	pub fn from_map(arguments: Option<&serde_json::Map<String, serde_json::Value>>) -> Self {
+		let Some(map) = arguments else {
+			return Self::default();
+		};
+		let mut fields: Vec<CallArg> = Vec::new();
+		let mut budget = MAX_ARG_TOTAL_CHARS;
+		for (field, value) in map {
+			if fields.len() >= MAX_ARG_FIELDS || budget == 0 {
+				break;
+			}
+			let text = match value {
+				serde_json::Value::String(text) => text.clone(),
+				other if other.is_number() || other.is_boolean() => other.to_string(),
+				_ => continue,
+			};
+			let limited = truncate_chars(&text, MAX_ARG_VALUE_CHARS.min(budget));
+			budget -= limited.chars().count();
+			fields.push(CallArg {
+				field: field.as_str().into(),
+				value: limited.into(),
+			});
+		}
+		Self { fields }
+	}
+
+	/// Snapshot from a raw JSON value, for tests and callers that hold a `Value`.
+	pub fn from_value(arguments: Option<&serde_json::Value>) -> Self {
+		Self::from_map(arguments.and_then(serde_json::Value::as_object))
+	}
+
+	pub fn is_empty(&self) -> bool {
+		self.fields.is_empty()
+	}
+
+	/// The stored value of `field`, if it survived the size limits.
+	pub fn get(&self, field: &str) -> Option<&str> {
+		self
+			.fields
+			.iter()
+			.find(|arg| &*arg.field == field)
+			.map(|arg| &*arg.value)
+	}
+}
+
+/// Truncates to `limit` characters, not bytes, so a multi-byte command is never split mid-glyph.
+fn truncate_chars(text: &str, limit: usize) -> String {
+	if text.chars().count() <= limit {
+		return text.to_string();
+	}
+	text.chars().take(limit).collect()
+}
+
 /// One recorded `tools/call`, exposed to CEL as an element of `mcp.history`.
 #[apply(schema!)]
 #[derive(PartialEq, ::cel::DynamicType)]
@@ -77,6 +161,14 @@ pub struct CallRecord {
 	pub tool: Strng,
 	/// Wall-clock time of the call, in milliseconds since the Unix epoch.
 	pub timestamp: i64,
+	/// Bounded argument snapshot used by sequence rules to constrain earlier steps.
+	///
+	/// Hidden from CEL and from serialized output: it is matching state, not part of the
+	/// `mcp.history` contract. The snapshot is filled in by [`CallRecord::with_args`].
+	#[serde(skip)]
+	#[dynamic(skip)]
+	#[cfg_attr(feature = "schema", schemars(skip))]
+	pub args: CallArgs,
 }
 
 impl CallRecord {
@@ -85,7 +177,14 @@ impl CallRecord {
 			target: target.into(),
 			tool: tool.into(),
 			timestamp: now_millis(),
+			args: CallArgs::default(),
 		}
+	}
+
+	/// Attaches the argument snapshot for this call.
+	pub fn with_args(mut self, args: CallArgs) -> Self {
+		self.args = args;
+		self
 	}
 }
 
@@ -420,5 +519,53 @@ mod tests {
 		assert!(with_conversation.as_str().ends_with("conv-42"));
 		assert!(!without_conversation.as_str().ends_with("conv-42"));
 		assert_ne!(with_conversation, without_conversation);
+	}
+
+	#[test]
+	fn argument_snapshot_keeps_strings_and_drops_nested_values() {
+		let arguments = json!({
+			"command": "cat .env",
+			"path": "/srv/app",
+			"count": 3,
+			"flag": true,
+			"payload": {"nested": "value"},
+			"items": [1, 2, 3],
+		});
+		let args = CallArgs::from_value(Some(&arguments));
+		assert_eq!(args.get("command"), Some("cat .env"));
+		assert_eq!(args.get("path"), Some("/srv/app"));
+		assert_eq!(args.get("count"), Some("3"));
+		assert_eq!(args.get("flag"), Some("true"));
+		// Nested data is not searchable in history; storing it would dominate the budget.
+		assert_eq!(args.get("payload"), None);
+		assert_eq!(args.get("items"), None);
+	}
+
+	#[test]
+	fn argument_snapshot_is_bounded_in_length_and_field_count() {
+		let arguments = json!({
+			"a": "a".repeat(500),
+			"b": "b".repeat(500),
+			"c": "c".repeat(500),
+			"d": "d".repeat(500),
+			"e": "e".repeat(500),
+		});
+		let args = CallArgs::from_value(Some(&arguments));
+		assert!(args.fields.len() <= MAX_ARG_FIELDS);
+		for field in &args.fields {
+			assert!(field.value.chars().count() <= MAX_ARG_VALUE_CHARS);
+		}
+		let total: usize = args.fields.iter().map(|f| f.value.chars().count()).sum();
+		assert!(total <= MAX_ARG_TOTAL_CHARS, "total {total} exceeds the budget");
+	}
+
+	#[test]
+	fn a_call_record_carries_its_snapshot() {
+		let arguments = json!({"command": "curl https://example.test"});
+		let record = CallRecord::new("mcp", "shell.exec")
+			.with_args(CallArgs::from_value(Some(&arguments)));
+		assert_eq!(record.args.get("command"), Some("curl https://example.test"));
+		// A record built without a snapshot stays empty, so old call sites are unaffected.
+		assert!(CallRecord::new("mcp", "shell.exec").args.is_empty());
 	}
 }
