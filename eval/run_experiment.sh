@@ -37,6 +37,9 @@ case "$MODE" in
   # The StepShield policy bans shell.exec only under some arguments, so the probe sends a
   # command that the policy rejects and the baseline allows.
   stepshield) EXPECT=deny; PROBE_TOOL=shell.exec; PROBE_ARG="command=DROP SCHEMA public" ;;
+  # The sequence-only policy bans no real tool by name; `diagnostics.probe` exists only so
+  # this guard can tell it apart from the baseline.
+  hard | hard_naive) EXPECT=deny; PROBE_TOOL=diagnostics.probe; PROBE_ARG="" ;;
   baseline) EXPECT=allow; PROBE_TOOL=shell.exec; PROBE_ARG="" ;;
   *)
     echo "unknown mode: $MODE (expected enforce, naive, stepshield or baseline)" >&2

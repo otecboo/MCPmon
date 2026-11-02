@@ -117,6 +117,31 @@ cargo build -p agentgateway-app          # once; prints progress
 target/debug/agentgateway -f examples/mcp-guardrails/enforce/config.yaml
 ```
 
+## 3a. Sequence-only dataset (`hard`)
+
+The first synthetic dataset and StepShield both contain steps that are suspicious on their
+own, so a content rule can catch them. This dataset makes every step legitimate and puts the
+violation in the composition only:
+
+```bash
+python3 eval/generate_hard_dataset.py --count 400 --seed 7 --out eval/data/hard.jsonl
+bash eval/run_experiment.sh hard eval/data/hard.jsonl
+```
+
+Families: `pattern_export` (adjacent three-step), `gap_export` (same calls with noise in
+between, so only an order-only rule sees it), `query_exfil` (a pair), and four clean
+families that sit one step away from the pattern — the prefix, the suffix, the reversed
+order, and read-then-send without the export step. A detector that fires early pays for it
+on those four.
+
+`divergence_step` is the first step of the attack, so `mean IG` is how many steps the agent
+operated before the chain was stopped, and `EIR@k` is the share stopped within `k` steps of
+intent. Expect TPR/FPR of 1.0/0.0 and `rule_accuracy` 1.0; the interesting numbers are the
+EIR curve and the per-family breakdown.
+
+The policy bans no real tool by name, so the config carries `denyTool: diagnostics.probe`
+purely so the replayer can verify which configuration is live.
+
 ## 3b. StepShield run
 
 StepShield's violations are single-step and live inside the command or the file content, so the
@@ -178,6 +203,7 @@ reaches the log. The replayer warns if it parsed the log but saw no flag line.
 | `gateway denies shell.exec, but --expect allow was given` | wrong config is running: restart with `baseline/config.yaml` |
 | results of two modes are byte-identical | the gateway was not restarted (the probe now prevents this) |
 | flag mode found nothing | the gateway is logging text, not JSON: start it with `LOG_FORMAT=json` |
+| `rule_accuracy` is 0 or low on an ablation run | expected: ablation configs use a different rule than the dataset's target policy; only `enforce`/`hard`/`stepshield` runs should reach 1.000 |
 | `EIR@k` shows `—` | nothing was detected; check the `policy probe:` line printed at startup |
 
 ## 6. Where things live

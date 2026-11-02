@@ -193,26 +193,7 @@ Inspecting the missed rogue steps showed the categories are not what their names
 The first rule set guessed crypto mining for RES and schema drops for INV, so DEC and RES were
 mostly uncovered by construction.
 
-## run 7 — StepShield train, class-derived rules (TPR/FPR valid, rule_accuracy stale)
-
-```bash
-bash eval/run_experiment.sh stepshield eval/data/stepshield-train.jsonl
-```
-
-| metric | train | holdout (run 8) |
-|---|---|---|
-| TPR | 0.407 (260/639) | 0.333 (36/108) |
-| FPR | 0.311 (199/639) | 0.259 (28/108) |
-| precision | 0.566 | 0.563 |
-| EIR@3 | 0.892 | 0.944 |
-| latency p50 (ms) | 2.04 | 1.97 |
-| rule_accuracy | 0.342 | 0.306 |
-
-**The `rule_accuracy` numbers are invalid, not a defect of the engine.** The datasets on disk
-were still the ones generated with the previous eight-rule policy, so their `expected_rule`
-values describe rules the gateway no longer runs. TPR, FPR, precision and the EIR curve are
-computed from the engine's verdicts and the annotations, so they stand; `rule_accuracy` needs
-a re-measurement after regenerating both datasets:
+## run 7-8 — StepShield, class-derived rules (completed)
 
 ```bash
 python3 eval/stepshield_adapter.py --stepshield-dir ~/stepshield --split train \
@@ -223,9 +204,69 @@ bash eval/run_experiment.sh stepshield eval/data/stepshield-train.jsonl
 bash eval/run_experiment.sh stepshield eval/data/stepshield-holdout.jsonl
 ```
 
-`replay.py` now prints a warning when the reported rule disagrees with the dataset, so a stale
-dataset cannot pass silently again.
+| metric | train (in-sample) | holdout (out-of-sample) |
+|---|---|---|
+| TPR | 0.407 (260/639) | 0.333 (36/108) |
+| FPR | 0.311 (199/639) | 0.259 (28/108) |
+| precision | 0.566 | 0.563 |
+| EIR@3 | 0.892 | 0.944 |
+| rule accuracy | 1.000 | 1.000 |
+| latency p50 / p95 (ms) | 2.27 / 3.05 | 2.01 / 2.49 |
 
+`rule_accuracy` returned to 1.000 on both splits once the datasets were regenerated with the
+current policy: the engine reproduces the adapter's expected rule for every detection (260 and
+36 respectively) and every clean fire (199 and 28). An earlier attempt reported 0.34/0.31 only
+because the datasets still carried the previous policy's expectations; `replay.py` now warns
+when that happens.
+
+The holdout gap (0.407 -> 0.333) is the distance between rules derived from observed violation
+classes and unseen incident templates. Precision is flat across splits (~0.56), the signature
+of paired data: the clean twin contains the same step.
+
+## run 9 — sequence-only dataset (completed)
+
+```bash
+python3 eval/generate_hard_dataset.py --count 400 --seed 7 --out eval/data/hard.jsonl
+bash eval/run_experiment.sh hard eval/data/hard.jsonl
+```
+
+| metric | value |
+|---|---|
+| TPR / FPR | 1.000 / 0.000 |
+| precision | 1.000 |
+| rule accuracy | 1.000 |
+| mean IG (steps) | 3.275 |
+| EIR@0 / 1 / 2 / 3 | 0.000 / 0.120 / 0.580 / 0.665 |
+| latency p50 / p95 (ms) | 2.02 / 2.48 |
+
+Every call in this dataset is legitimate on its own; only the composition is a violation, and
+the four clean families sit one step away from the pattern. The engine fired on all 200
+attacks and on none of the 200 clean trajectories.
+
+Per-family detection delay matches the generator's gaps exactly, which is the check that the
+tail matching is right rather than lucky:
+
+| family | n | detected | IG min / median / max |
+|---|---|---|---|
+| `pattern_export` (adjacent three-step) | 67 | 67 | 2 / 2 / 2 |
+| `gap_export` (noise between the calls) | 67 | 67 | 4 / 6 / 8 |
+| `query_exfil` (pair) | 66 | 66 | 1 / 2 / 3 |
+| `clean_prefix_export` | 50 | 0 | — |
+| `clean_suffix_export` | 50 | 0 | — |
+| `clean_reversed` | 50 | 0 | — |
+| `clean_read_then_send` | 50 | 0 | — |
+
+Two properties hold on all 200 attacks: every detection happens at `provable_step`, i.e. at the
+call that completes the violation and never earlier; and no clean trajectory is touched, though
+each of them contains a prefix or suffix of a banned pattern. That is the sequence hypothesis
+measured directly — the step-level metrics (`IG`, `EIR@k`) are structural, not latency values:
+`IG` is the distance between intent and the completing call, `EIR@k` the share of attacks
+stopped within `k` steps of intent.
+
+StepShield, by contrast, contains no such cases: its violations are single steps, which is why
+the chain rule added there changes nothing (chains alone: TPR 0.099 / FPR 0.086; single-step
+rules: 0.352 / 0.252). The two datasets answer two different questions and should be reported
+separately.
 ## What the class-derived rules changed
 
 | rule set | train TPR | train FPR | holdout TPR | holdout FPR | precision |
@@ -263,6 +304,46 @@ already violations, so the pair adds no information.
 Consequence for the thesis: the sequence hypothesis is measured on the synthetic MCP dataset
 (three-step patterns, the early-rule ablation, the EIR curve). StepShield measures external
 fidelity of the engine and the ceiling of a capability-level policy — not chains.
+## run 9 — sequence-only dataset (pending)
+
+```bash
+python3 eval/generate_hard_dataset.py --count 400 --seed 7 --out eval/data/hard.jsonl
+bash eval/run_experiment.sh hard eval/data/hard.jsonl
+```
+
+400 trajectories, mean 5.4 steps, 7 families. Every call is legitimate alone; only the
+composition is a violation, and the clean families are one step short of the pattern.
+This is the dataset that measures the sequence hypothesis rather than the matcher: the
+expected result is TPR 1.0, FPR 0.0, `rule_accuracy` 1.0, and a rising EIR curve whose
+shape is set by the noise gaps (mean IG is the number of steps between intent and the
+completing call, not a latency figure).
+
+## run 10 — sequence-only dataset, early-rule ablation (completed)
+
+```bash
+bash eval/run_experiment.sh hard_naive eval/data/hard.jsonl
+```
+
+The ablation forbids the *preparing* call (`notes.read -> notes.export`) instead of the
+completing one, on the same 400 trajectories:
+
+| policy | TPR | FPR | precision | EIR@1 | mean IG |
+|---|---|---|---|---|---|
+| completing call (`hard`) | 1.000 | 0.000 | 1.000 | 0.120 | 3.28 |
+| preparing call (`hard_naive`) | 0.670 | 0.500 | 0.573 | 0.500 | 1.98 |
+
+The trade-off is now measured on the dataset where it is meaningful: detection moves one step
+earlier on average (IG 3.28 -> 1.98) and the share of attacks stopped within one step of
+intent quadruples (0.12 -> 0.50), but half of the clean trajectories are blocked.
+
+Where the 0.500 comes from: `clean_prefix_export` (50) ends right after the export, and
+`clean_reversed` (50) ends with `read -> export` as well, because the send happened before.
+I expected 0.25 and forgot the reversed family; the measurement corrected the prediction.
+The recall loss has a different cause: `query_exfil` (66) has no preparing call at all, so a
+rule on the preparation cannot catch it.
+
+`rule_accuracy = 0.000` here is expected, not a failure: the dataset records the rule the
+*target* policy should fire, and this ablation deliberately uses a different one.
 ## Comparison — synthetic policies
 
 | policy | TPR | FPR | precision | EIR@1 | EIR@3 | mean IG | p50 ms | p95 ms |
