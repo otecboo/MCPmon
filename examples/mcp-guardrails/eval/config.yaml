@@ -7,10 +7,9 @@
 # Rules are listed in decision order: the first match wins. `denyPattern` is deliberately
 # ahead of `denyAfter`, so the three-call exfiltration reports the pattern rather than the
 # pair that also matches at the same final step.
-logging:
-  # Required by `replay.py --mode flag`: the audit decision is only in the log, and the
-  # reader expects one JSON object per line.
-  format: json
+# Audit mode needs JSON access logs: start the gateway with `LOG_FORMAT=json`
+# (`replay.py --mode flag` reads one JSON object per line). Logging is process configuration,
+# not a config-file field, so it does not appear here.
 mcp:
   port: 3000
   policies:

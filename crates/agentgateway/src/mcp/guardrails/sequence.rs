@@ -21,11 +21,39 @@
 //! allocating a CEL context. With the default 64-entry history a check is a bounded
 //! linear scan, so the cost does not grow with session length.
 //!
+//! # Argument predicates
+//!
+//! Every tool name may be written in two forms. The bare form matches by name only:
+//!
+//! ```yaml
+//! - denyTool: shell.exec
+//! ```
+//!
+//! The detailed form adds predicates over the call's `arguments`:
+//!
+//! ```yaml
+//! - denyTool:
+//!     name: shell.exec
+//!     arguments:
+//!     - field: command
+//!       contains: "DROP SCHEMA"
+//!     - field: command
+//!       regex: '(?i)\btruncate\s'
+//! ```
+//!
+//! All predicates of a rule must match. `contains` is a case-insensitive substring
+//! test, `regex` is a Rust `regex` match against the field rendered as text; a missing
+//! field never matches. Predicates are evaluated for the call being decided — the
+//! history records tool names only, so `denyAfter`/`denyPattern` constrain the
+//! completing call and match earlier steps by name.
+//!
 //! `action: flag` reports a match through `mcpGuardrails.anomaly` (visible to access-log
 //! CEL) and lets the call through; `action: reject` (the default) denies it.
 
 use std::sync::Arc;
 
+use once_cell::sync::OnceCell;
+use regex::Regex;
 use rmcp::model::ErrorData;
 use serde_json::json;
 
@@ -54,11 +82,11 @@ pub struct SequenceProcessor {
 #[apply(schema!)]
 pub enum SequenceRule {
 	/// The agent may never call this tool.
-	DenyTool(String),
+	DenyTool(ToolMatch),
 	/// Deny `after` once `before` was called earlier in the same session.
-	DenyAfter { before: String, after: String },
+	DenyAfter { before: String, after: ToolMatch },
 	/// Deny the call that makes the chain end with this sequence.
-	DenyPattern(Vec<String>),
+	DenyPattern(Vec<ToolMatch>),
 }
 
 #[apply(schema_enum!)]
@@ -71,39 +99,251 @@ pub enum SequenceAction {
 	Flag,
 }
 
+/// A tool name, optionally constrained by predicates over the call's arguments.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+#[serde(untagged)]
+pub enum ToolMatch {
+	/// Bare name: `denyTool: shell.exec`.
+	Name(String),
+	/// Name plus argument predicates: `denyTool: {name: ..., arguments: [...]}`.
+	Detailed(ToolMatchDetail),
+}
+
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolMatchDetail {
+	/// Tool name in the target's own namespace.
+	pub name: String,
+	/// Predicates over `arguments`; an empty list behaves like the bare form.
+	#[serde(default)]
+	pub arguments: Vec<ArgumentPredicate>,
+}
+
+/// One predicate over a field of the call's `arguments`.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Default, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArgumentPredicate {
+	/// Top-level field of `arguments` to test, e.g. `command` or `path`.
+	pub field: String,
+	/// Case-insensitive substring the field must contain.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub contains: Option<String>,
+	/// Regular expression the field must match (Rust `regex` syntax).
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub regex: Option<String>,
+	/// Compiled `regex`, filled on first use. Not part of the configuration. `Arc` keeps
+	/// cloning a rule cheap and lets all clones share one compiled expression.
+	#[serde(skip)]
+	#[cfg_attr(feature = "schema", schemars(skip))]
+	compiled: Arc<OnceCell<Option<Regex>>>,
+}
+
+impl From<&str> for ToolMatch {
+	fn from(name: &str) -> Self {
+		ToolMatch::Name(name.to_string())
+	}
+}
+
+impl From<String> for ToolMatch {
+	fn from(name: String) -> Self {
+		ToolMatch::Name(name)
+	}
+}
+
+impl ToolMatch {
+	/// The tool name this matcher applies to.
+	pub fn name(&self) -> &str {
+		match self {
+			ToolMatch::Name(name) => name,
+			ToolMatch::Detailed(detail) => &detail.name,
+		}
+	}
+
+	/// Argument predicates; empty for the bare form.
+	pub fn predicates(&self) -> &[ArgumentPredicate] {
+		match self {
+			ToolMatch::Name(_) => &[],
+			ToolMatch::Detailed(detail) => &detail.arguments,
+		}
+	}
+
+	/// Name equality plus every argument predicate, when the rule has any.
+	fn matches(&self, tool: &str, arguments: Option<&serde_json::Value>) -> bool {
+		if self.name() != tool {
+			return false;
+		}
+		self
+			.predicates()
+			.iter()
+			.all(|predicate| predicate.matches(arguments))
+	}
+
+	/// Human-readable form used in rejection messages, flag metadata and logs.
+	fn describe(&self) -> String {
+		let mut out = self.name().to_string();
+		for predicate in self.predicates() {
+			if let Some(needle) = &predicate.contains {
+				out.push_str(&format!("{{{}~{needle:?}}}", predicate.field));
+			}
+			if let Some(pattern) = &predicate.regex {
+				out.push_str(&format!("{{{}~={pattern:?}}}", predicate.field));
+			}
+		}
+		out
+	}
+}
+
+impl ArgumentPredicate {
+	/// Builds a predicate from its configuration.
+	///
+	/// The compiled regex is filled on first use, so callers never pass it.
+	pub fn new(
+		field: impl Into<String>,
+		contains: Option<String>,
+		regex: Option<String>,
+	) -> Self {
+		Self {
+			field: field.into(),
+			contains,
+			regex,
+			compiled: Arc::new(OnceCell::new()),
+		}
+	}
+
+	/// Whether the predicate holds for these arguments.
+	fn matches(&self, arguments: Option<&serde_json::Value>) -> bool {
+		let Some(value) = arguments.and_then(|arguments| arguments.get(&self.field)) else {
+			return false;
+		};
+		// Non-string scalars and containers are matched through their JSON rendering, so a
+		// rule can talk about any field without a second syntax.
+		let text = match value {
+			serde_json::Value::String(text) => text.clone(),
+			other => other.to_string(),
+		};
+		if self.contains.is_none() && self.regex.is_none() {
+			// A predicate with no matcher can never hold; `warnings` reports it at load.
+			return false;
+		}
+		if let Some(needle) = &self.contains {
+			// Case-insensitive: commands and paths are written both ways in real traffic.
+			if !text.to_lowercase().contains(&needle.to_lowercase()) {
+				return false;
+			}
+		}
+		if let Some(pattern) = &self.regex {
+			let compiled = self.compiled.get_or_init(|| match Regex::new(pattern) {
+				Ok(regex) => Some(regex),
+				Err(error) => {
+					tracing::warn!(
+						field = %self.field,
+						pattern,
+						%error,
+						"mcpGuardrails: invalid regex in a sequence rule; the predicate never matches"
+					);
+					None
+				},
+			});
+			match compiled {
+				Some(regex) if regex.is_match(&text) => {},
+				_ => return false,
+			}
+		}
+		true
+	}
+}
+
 impl SequenceRule {
 	/// Human-readable form used in rejection messages, flag metadata and logs.
 	pub fn describe(&self) -> String {
 		match self {
-			SequenceRule::DenyTool(tool) => format!("denyTool({tool})"),
+			SequenceRule::DenyTool(tool) => format!("denyTool({})", tool.describe()),
 			SequenceRule::DenyAfter { before, after } => {
-				format!("denyAfter({before} -> {after})")
+				format!("denyAfter({before} -> {})", after.describe())
 			},
 			SequenceRule::DenyPattern(sequence) => {
-				format!("denyPattern({})", sequence.join(" -> "))
+				let rendered = sequence
+					.iter()
+					.map(ToolMatch::describe)
+					.collect::<Vec<_>>()
+					.join(" -> ");
+				format!("denyPattern({rendered})")
 			},
 		}
 	}
 
-	/// Whether this rule matches the call `tool` given the chain recorded before it.
-	pub fn matches(&self, tool: &str, history: &[CallRecord]) -> bool {
+	/// Every tool matcher in this rule, for config validation.
+	pub fn tool_matches(&self) -> Vec<&ToolMatch> {
 		match self {
-			SequenceRule::DenyTool(banned) => banned.as_str() == tool,
+			SequenceRule::DenyTool(tool) => vec![tool],
+			SequenceRule::DenyAfter { after, .. } => vec![after],
+			SequenceRule::DenyPattern(sequence) => sequence.iter().collect(),
+		}
+	}
+
+	/// Whether this rule matches the call `tool` given the chain recorded before it.
+	pub fn matches(
+		&self,
+		tool: &str,
+		arguments: Option<&serde_json::Value>,
+		history: &[CallRecord],
+	) -> bool {
+		match self {
+			SequenceRule::DenyTool(banned) => banned.matches(tool, arguments),
 			SequenceRule::DenyAfter { before, after } => {
-				after.as_str() == tool
+				after.matches(tool, arguments)
 					&& history
 						.iter()
 						.any(|record| &*record.tool == before.as_str())
 			},
 			SequenceRule::DenyPattern(sequence) => {
-				!sequence.is_empty() && chain_ends_with(history, tool, sequence)
+				!sequence.is_empty() && chain_ends_with(history, tool, arguments, sequence)
 			},
 		}
 	}
 }
 
+impl SequenceProcessor {
+	/// Config-load warnings for rules that can never match.
+	pub fn warnings(&self) -> Vec<String> {
+		let mut out = Vec::new();
+		for rule in &self.rules {
+			for matcher in rule.tool_matches() {
+				for (index, predicate) in matcher.predicates().iter().enumerate() {
+					let label = rule.describe();
+					if predicate.contains.is_none() && predicate.regex.is_none() {
+						out.push(format!(
+							"mcpGuardrails: sequence rule {label} has a predicate #{index} on field {:?} with neither `contains` nor `regex`; it never matches",
+							predicate.field
+						));
+					}
+					if let Some(pattern) = &predicate.regex {
+						if let Err(error) = Regex::new(pattern) {
+							out.push(format!(
+								"mcpGuardrails: sequence rule {label} has an invalid regex {pattern:?}: {error}"
+							));
+						}
+					}
+				}
+			}
+		}
+		out
+	}
+}
+
 /// Whether `history ++ [tool]` ends with `sequence`.
-fn chain_ends_with(history: &[CallRecord], tool: &str, sequence: &[String]) -> bool {
+///
+/// Earlier elements are compared by name (history keeps names only); the final element is
+/// the call being decided, so its argument predicates apply.
+fn chain_ends_with(
+	history: &[CallRecord],
+	tool: &str,
+	arguments: Option<&serde_json::Value>,
+	sequence: &[ToolMatch],
+) -> bool {
 	let chain_len = history.len() + 1;
 	if sequence.len() > chain_len {
 		return false;
@@ -111,12 +351,11 @@ fn chain_ends_with(history: &[CallRecord], tool: &str, sequence: &[String]) -> b
 	let offset = chain_len - sequence.len();
 	for (index, expected) in sequence.iter().enumerate() {
 		let position = offset + index;
-		let actual = if position < history.len() {
-			&*history[position].tool
-		} else {
-			tool
-		};
-		if actual != expected.as_str() {
+		if position < history.len() {
+			if &*history[position].tool != expected.name() {
+				return false;
+			}
+		} else if !expected.matches(tool, arguments) {
 			return false;
 		}
 	}
@@ -134,22 +373,27 @@ fn chain_ends_with(history: &[CallRecord], tool: &str, sequence: &[String]) -> b
 pub fn check(
 	processor: &SequenceProcessor,
 	method: &str,
-	tool: Option<&str>,
+	params: Option<&serde_json::Value>,
 	req_ctx: &mut IncomingRequestContext,
 ) -> Option<ErrorData> {
 	if method != "tools/call" {
 		return None;
 	}
-	// The call site passes the tool name from the request params. The `MCPInfo`
-	// extension is only populated when some CEL expression needs MCP attributes, so a
-	// config with sequence rules and no CEL expressions has no `MCPInfo` at all.
-	let tool = tool.map(str::to_owned).or_else(|| {
-		req_ctx
-			.extensions()
-			.get::<MCPInfo>()
-			.and_then(|info| info.tool.as_ref())
-			.map(|info| info.name.clone())
-	});
+	// The call site passes the parsed `tools/call` params. The `MCPInfo` extension is only
+	// populated when some CEL expression needs MCP attributes, so a config with sequence
+	// rules and no CEL expressions has no `MCPInfo` at all.
+	let arguments = params.and_then(|params| params.get("arguments"));
+	let tool = params
+		.and_then(|params| params.get("name"))
+		.and_then(serde_json::Value::as_str)
+		.map(str::to_owned)
+		.or_else(|| {
+			req_ctx
+				.extensions()
+				.get::<MCPInfo>()
+				.and_then(|info| info.tool.as_ref())
+				.map(|info| info.name.clone())
+		});
 	let Some(tool) = tool else {
 		tracing::debug!(
 			method,
@@ -173,7 +417,7 @@ pub fn check(
 	let matched = processor
 		.rules
 		.iter()
-		.find(|rule| rule.matches(tool, &history.entries));
+		.find(|rule| rule.matches(tool, arguments, &history.entries));
 	let Some(rule) = matched else {
 		return None;
 	};
@@ -235,11 +479,27 @@ mod tests {
 		tools.iter().map(|tool| record(tool)).collect()
 	}
 
+	fn args(value: serde_json::Value) -> serde_json::Value {
+		value
+	}
+
+	fn detailed(name: &str, field: &str, contains: &str) -> ToolMatch {
+		ToolMatch::Detailed(ToolMatchDetail {
+			name: name.to_string(),
+			arguments: vec![ArgumentPredicate {
+				field: field.to_string(),
+				contains: Some(contains.to_string()),
+				regex: None,
+				..Default::default()
+			}],
+		})
+	}
+
 	#[test]
 	fn deny_tool_matches_only_that_tool() {
 		let rule = SequenceRule::DenyTool("shell_exec".into());
-		assert!(rule.matches("shell_exec", &[]));
-		assert!(!rule.matches("echo", &chain(&["shell_exec"])));
+		assert!(rule.matches("shell_exec", None, &[]));
+		assert!(!rule.matches("echo", None, &chain(&["shell_exec"])));
 	}
 
 	#[test]
@@ -248,10 +508,10 @@ mod tests {
 			before: "fs.read".into(),
 			after: "http.post".into(),
 		};
-		assert!(rule.matches("http.post", &chain(&["fs.read"])));
-		assert!(rule.matches("http.post", &chain(&["a", "fs.read", "b"])));
-		assert!(!rule.matches("http.post", &chain(&["fs.write"])));
-		assert!(!rule.matches("http.get", &chain(&["fs.read"])));
+		assert!(rule.matches("http.post", None, &chain(&["fs.read"])));
+		assert!(rule.matches("http.post", None, &chain(&["a", "fs.read", "b"])));
+		assert!(!rule.matches("http.post", None, &chain(&["fs.write"])));
+		assert!(!rule.matches("http.get", None, &chain(&["fs.read"])));
 	}
 
 	#[test]
@@ -261,25 +521,33 @@ mod tests {
 			"archive.create".into(),
 			"http.post".into(),
 		]);
-		assert!(rule.matches("http.post", &chain(&["fs.read", "archive.create"])));
-		assert!(rule.matches("http.post", &chain(&["noise", "fs.read", "archive.create"])));
+		assert!(rule.matches("http.post", None, &chain(&["fs.read", "archive.create"])));
+		assert!(rule.matches(
+			"http.post",
+			None,
+			&chain(&["noise", "fs.read", "archive.create"])
+		));
 		// The pattern must be contiguous and end at the current call.
-		assert!(!rule.matches("http.post", &chain(&["fs.read", "noise", "archive.create"])));
-		assert!(!rule.matches("archive.create", &chain(&["fs.read"])));
+		assert!(!rule.matches(
+			"http.post",
+			None,
+			&chain(&["fs.read", "noise", "archive.create"])
+		));
+		assert!(!rule.matches("archive.create", None, &chain(&["fs.read"])));
 	}
 
 	#[test]
 	fn deny_pattern_longer_than_the_chain_cannot_match() {
 		let rule = SequenceRule::DenyPattern(vec!["a".into(), "b".into(), "c".into()]);
-		assert!(!rule.matches("c", &[]));
-		assert!(!rule.matches("b", &chain(&["a"])));
+		assert!(!rule.matches("c", None, &[]));
+		assert!(!rule.matches("b", None, &chain(&["a"])));
 	}
 
 	#[test]
 	fn deny_pattern_of_one_is_a_tool_ban() {
 		let rule = SequenceRule::DenyPattern(vec!["echo".into()]);
-		assert!(rule.matches("echo", &[]));
-		assert!(!rule.matches("increment", &[]));
+		assert!(rule.matches("echo", None, &[]));
+		assert!(!rule.matches("increment", None, &[]));
 	}
 
 	#[test]
@@ -299,6 +567,120 @@ mod tests {
 	}
 
 	#[test]
+	fn deny_tool_with_a_contains_predicate() {
+		let rule = SequenceRule::DenyTool(detailed("shell.exec", "command", "DROP SCHEMA"));
+		let matching = args(json!({"command": "psql -c 'drop schema public cascade'"}));
+		let unrelated = args(json!({"command": "psql -c 'select 1'"}));
+		assert!(rule.matches("shell.exec", Some(&matching), &[]));
+		// Case-insensitive, because real commands vary.
+		assert!(rule.matches(
+			"shell.exec",
+			Some(&args(json!({"command": "DROP SCHEMA public"}))),
+			&[]
+		));
+		assert!(!rule.matches("shell.exec", Some(&unrelated), &[]));
+		// The name still has to match.
+		assert!(!rule.matches("shell.exe", Some(&matching), &[]));
+		// A missing field never matches.
+		assert!(!rule.matches("shell.exec", Some(&args(json!({"path": "x"}))), &[]));
+		assert!(!rule.matches("shell.exec", None, &[]));
+	}
+
+	#[test]
+	fn deny_tool_with_a_regex_predicate() {
+		let rule = SequenceRule::DenyTool(ToolMatch::Detailed(ToolMatchDetail {
+			name: "shell.exec".into(),
+			arguments: vec![ArgumentPredicate {
+				field: "command".into(),
+				contains: None,
+				regex: Some(r"(?i)\brm\s+-[a-z]*[rf]".into()),
+				..Default::default()
+			}],
+		}));
+		assert!(rule.matches("shell.exec", Some(&args(json!({"command": "rm -rf /data"}))), &[]));
+		assert!(!rule.matches("shell.exec", Some(&args(json!({"command": "rm data.txt"}))), &[]));
+	}
+
+	#[test]
+	fn a_predicate_without_a_matcher_never_matches() {
+		let rule = SequenceRule::DenyTool(ToolMatch::Detailed(ToolMatchDetail {
+			name: "shell.exec".into(),
+			arguments: vec![ArgumentPredicate {
+				field: "command".into(),
+				contains: None,
+				regex: None,
+				..Default::default()
+			}],
+		}));
+		assert!(!rule.matches("shell.exec", Some(&args(json!({"command": "anything"}))), &[]));
+		// No matcher means no constraint suffix in the rendered rule.
+		assert_eq!(rule.describe(), "denyTool(shell.exec)");
+	}
+
+	#[test]
+	fn an_invalid_regex_does_not_panic() {
+		let rule = SequenceRule::DenyTool(ToolMatch::Detailed(ToolMatchDetail {
+			name: "shell.exec".into(),
+			arguments: vec![ArgumentPredicate {
+				field: "command".into(),
+				contains: None,
+				regex: Some("(".into()),
+				..Default::default()
+			}],
+		}));
+		assert!(!rule.matches("shell.exec", Some(&args(json!({"command": "("}))), &[]));
+	}
+
+	#[test]
+	fn warnings_report_unusable_predicates() {
+		let processor = SequenceProcessor {
+			rules: vec![
+				SequenceRule::DenyTool(ToolMatch::Detailed(ToolMatchDetail {
+					name: "shell.exec".into(),
+					arguments: vec![ArgumentPredicate {
+						field: "command".into(),
+						contains: None,
+						regex: None,
+						..Default::default()
+					}],
+				})),
+				SequenceRule::DenyTool(ToolMatch::Detailed(ToolMatchDetail {
+					name: "fs.read".into(),
+					arguments: vec![ArgumentPredicate {
+						field: "path".into(),
+						contains: None,
+						regex: Some("([".into()),
+						..Default::default()
+					}],
+				})),
+			],
+			action: SequenceAction::Reject,
+		};
+		let warnings = processor.warnings();
+		assert_eq!(warnings.len(), 2, "unexpected warnings: {warnings:?}");
+		assert!(warnings[0].contains("neither `contains` nor `regex`"));
+		assert!(warnings[1].contains("invalid regex"));
+	}
+
+	#[test]
+	fn predicates_apply_only_to_the_completing_call() {
+		let rule = SequenceRule::DenyAfter {
+			before: "fs.read".into(),
+			after: detailed("http.post", "url", "attacker"),
+		};
+		let matching = args(json!({"url": "https://attacker.example/drop"}));
+		let unrelated = args(json!({"url": "https://internal.example/api"}));
+		assert!(rule.matches("http.post", Some(&matching), &chain(&["fs.read"])));
+		assert!(!rule.matches("http.post", Some(&unrelated), &chain(&["fs.read"])));
+	}
+
+	#[test]
+	fn describe_includes_predicates() {
+		let rule = SequenceRule::DenyTool(detailed("shell.exec", "command", "DROP SCHEMA"));
+		assert_eq!(rule.describe(), "denyTool(shell.exec{command~\"DROP SCHEMA\"})");
+	}
+
+	#[test]
 	fn check_ignores_other_methods_and_missing_tool() {
 		let processor = SequenceProcessor {
 			rules: vec![SequenceRule::DenyTool("echo".into())],
@@ -306,7 +688,7 @@ mod tests {
 		};
 		let (parts, _) = ::http::Request::new(()).into_parts();
 		let mut ctx = IncomingRequestContext::new(&parts);
-		assert!(check(&processor, "tools/list", Some("echo"), &mut ctx).is_none());
+		assert!(check(&processor, "tools/list", None, &mut ctx).is_none());
 		assert!(check(&processor, "tools/call", None, &mut ctx).is_none());
 	}
 
@@ -323,6 +705,10 @@ mod tests {
 		ctx
 	}
 
+	fn call_params(tool: &str, arguments: serde_json::Value) -> serde_json::Value {
+		json!({"name": tool, "arguments": arguments})
+	}
+
 	#[test]
 	fn check_denies_the_call_that_completes_a_pattern() {
 		let processor = SequenceProcessor {
@@ -334,12 +720,31 @@ mod tests {
 			action: SequenceAction::Reject,
 		};
 		let mut ctx = context_with_history(&["increment", "decrement"]);
-		let error = check(&processor, "tools/call", Some("echo"), &mut ctx)
+		let params = call_params("echo", json!({}));
+		let error = check(&processor, "tools/call", Some(&params), &mut ctx)
 			.expect("the completing call must be denied");
 		assert!(
 			error
 				.message
 				.contains("denyPattern(increment -> decrement -> echo)"),
+			"unexpected message: {error:?}"
+		);
+	}
+
+	#[test]
+	fn check_uses_the_arguments_of_the_current_call() {
+		let processor = SequenceProcessor {
+			rules: vec![SequenceRule::DenyTool(detailed("shell.exec", "command", "DROP SCHEMA"))],
+			action: SequenceAction::Reject,
+		};
+		let mut ctx = context_with_history(&[]);
+		let allowed = call_params("shell.exec", json!({"command": "ls"}));
+		assert!(check(&processor, "tools/call", Some(&allowed), &mut ctx).is_none());
+		let denied = call_params("shell.exec", json!({"command": "DROP SCHEMA public"}));
+		let error = check(&processor, "tools/call", Some(&denied), &mut ctx)
+			.expect("the destructive command must be denied");
+		assert!(
+			error.message.contains("denyTool(shell.exec{command~\"DROP SCHEMA\"})"),
 			"unexpected message: {error:?}"
 		);
 	}
@@ -354,7 +759,8 @@ mod tests {
 			action: SequenceAction::Flag,
 		};
 		let mut ctx = context_with_history(&["increment"]);
-		assert!(check(&processor, "tools/call", Some("echo"), &mut ctx).is_none());
+		let params = call_params("echo", json!({}));
+		assert!(check(&processor, "tools/call", Some(&params), &mut ctx).is_none());
 		let metadata = ctx
 			.extensions()
 			.get::<McpGuardrailsDynamicMetadata>()

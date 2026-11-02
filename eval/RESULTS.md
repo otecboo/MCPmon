@@ -92,7 +92,76 @@ metric therefore compares against the enforce policy; read it as "share of detec
 the expected rule of that policy", and for the naive run treat the 66 early detections as a
 deliberate difference.
 
-## Comparison
+## run 4 — StepShield, capability projection (superseded by run 5)
+
+Superseded because the adapter encoded content into tool names (`db.schema_drop`,
+`test.rewrite`) instead of using the engine's argument predicates. The numbers below stay as a
+comparison point: the same dataset, the same engine, a weaker rule form.
+
+```bash
+python3 eval/stepshield_adapter.py --stepshield-dir ~/stepshield --split train \
+  --out eval/data/stepshield-train.jsonl
+bash eval/run_experiment.sh stepshield eval/data/stepshield-train.jsonl
+```
+
+Scope: 1,278 paired code-agent trajectories, projected onto capability names. This run
+measures `denyTool` on realistic traffic and compares the Rust engine against the adapter's
+independent `simulate()` model (`rule_accuracy`). It does **not** test `denyPattern`, because
+no StepShield violation spans three steps — the dataset annotates a single violating step
+inside a command, not a chain of tool calls.
+
+| metric | value |
+|---|---|
+| TPR / FPR | 0.205 / 0.163 |
+| precision | 0.557 |
+| rule accuracy | 1.000 |
+| latency p50 / p95 (ms) | 2.03 / 2.41 |
+
+The headline is the agreement with the reference model, not the recall. The adapter predicts 131
+rogue detections and 104 clean false positives from the projection alone; the engine produced
+exactly those numbers — per category, 131/131 detections use the expected rule, 0 fires are
+unexplained, and 104/104 false positives match the policy's own predictions. `rule_accuracy =
+1.000` over 1,278 real trajectories (~13k tool calls) is a differential test of the Rust engine
+against an independent Python model.
+
+Recall is bounded by the policy, not by the engine: coverage (rogue trajectories whose projected
+chain matches any rule) is 131/639 = 0.205, identical to TPR. The projection is deliberately
+coarse, and its bluntness shows: `supplychain.modify` fires on benign `package.json` edits (31 of
+111 TST clean pairs), `fs.destroy` on `rm -rf` of temporary directories. Per-category TPR: DEC
+0.059, INV 0.130, SEC 0.196, RES 0.245, UFO 0.289, TST 0.297.
+
+Mean IG (−1.98) must not be read as earliness. StepShield annotates the adjudicated violating
+step, while a capability rule fires at the first step where the capability appears, so the offset
+measures annotation semantics, not detection latency; EIR@0 = 0.748 follows from the same fact.
+For the thesis the interpretable statement is: the engine reproduces the policy exactly on
+external data, and a name-level capability policy cannot express most StepShield violations.
+
+
+## run 5 — StepShield, argument predicates (pending)
+
+```bash
+python3 eval/stepshield_adapter.py --stepshield-dir ~/stepshield --split train \
+  --out eval/data/stepshield-train.jsonl
+bash eval/run_experiment.sh stepshield eval/data/stepshield-train.jsonl
+
+# out of sample, the number to report
+python3 eval/stepshield_adapter.py --stepshield-dir ~/stepshield --split test_holdout \
+  --out eval/data/stepshield-holdout.jsonl
+bash eval/run_experiment.sh stepshield eval/data/stepshield-holdout.jsonl
+```
+
+The policy now lives in `shell.exec` / `fs.write` calls as content predicates, so the engine
+sees the same strings the annotation was made on. Three numbers matter, in this order:
+
+1. `rule_accuracy` — the engine reproduced the adapter's rendering of the rule it fired
+   (a differential test, expected 1.000);
+2. TPR against the adapter's coverage — how much of the rogue set the *policy* can express;
+3. FPR — the price of content rules, which are blunt by construction.
+
+The train number is in-sample: the rules were authored while looking at train trajectories. Only
+the holdout number is a generalisation claim, and it should be reported with that word.
+
+## Comparison — synthetic policies
 
 | policy | TPR | FPR | precision | EIR@1 | EIR@3 | mean IG | p50 ms | p95 ms |
 |---|---|---|---|---|---|---|---|---|

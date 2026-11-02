@@ -149,6 +149,9 @@ impl McpGuardrails {
 			if sequence.rules.is_empty() {
 				out.push("mcpGuardrails: sequence processor has no rules and will never match".to_string());
 			}
+			// Unusable argument predicates (no matcher, invalid regex) are config errors the
+			// admin should see at load time, not silent non-matches at request time.
+			out.extend(sequence.warnings());
 			if processor
 				.methods
 				.values()
@@ -360,17 +363,11 @@ impl Processor {
 	) -> Outcome<P> {
 		match &self.kind {
 			ProcessorKind::Sequence(sequence) => {
-				let tool = ctx
+				let params = ctx
 					.body
 					.parsed()
-					.and_then(|params| serde_json::to_value(params).ok())
-					.and_then(|params| {
-						params
-							.get("name")
-							.and_then(|name| name.as_str())
-							.map(str::to_owned)
-					});
-				sequence::check(sequence, ctx.method, tool.as_deref(), req_ctx)
+					.and_then(|params| serde_json::to_value(params).ok());
+				sequence::check(sequence, ctx.method, params.as_ref(), req_ctx)
 					.map_or(Outcome::Pass, Outcome::Reject)
 			},
 			ProcessorKind::Expression(c) => {

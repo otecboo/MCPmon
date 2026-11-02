@@ -13,7 +13,7 @@
 # Optional: PYTHON=python3.12 bash eval/run_experiment.sh ...   (default: python3)
 set -euo pipefail
 
-MODE="${1:?usage: run_experiment.sh <enforce|naive|baseline> <dataset.jsonl>}"
+MODE="${1:?usage: run_experiment.sh <enforce|naive|baseline|stepshield> <dataset.jsonl>}"
 DATASET="${2:?usage: run_experiment.sh <mode> <dataset.jsonl>}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,10 +25,13 @@ GW_LOG="eval/results/${MODE}.gateway.log"
 MOCK_LOG="eval/results/${MODE}.mock.log"
 
 case "$MODE" in
-  enforce | naive) EXPECT=deny ;;
-  baseline) EXPECT=allow ;;
+  enforce | naive) EXPECT=deny; PROBE_TOOL=shell.exec; PROBE_ARG="" ;;
+  # The StepShield policy bans shell.exec only under some arguments, so the probe sends a
+  # command that the policy rejects and the baseline allows.
+  stepshield) EXPECT=deny; PROBE_TOOL=shell.exec; PROBE_ARG="command=DROP SCHEMA public" ;;
+  baseline) EXPECT=allow; PROBE_TOOL=shell.exec; PROBE_ARG="" ;;
   *)
-    echo "unknown mode: $MODE (expected enforce, naive or baseline)" >&2
+    echo "unknown mode: $MODE (expected enforce, naive, stepshield or baseline)" >&2
     exit 2
     ;;
 esac
@@ -110,7 +113,12 @@ if [ -z "$ready" ]; then
 fi
 
 echo "==> replaying $DATASET against mode=$MODE (expect=$EXPECT)"
-"$PY" eval/replay.py --dataset "$DATASET" --expect "$EXPECT" --out "$OUT"
+probe_flag=()
+if [ -n "$PROBE_ARG" ]; then
+  probe_flag=(--probe-arg "$PROBE_ARG")
+fi
+"$PY" eval/replay.py --dataset "$DATASET" --expect "$EXPECT" \
+  --probe-tool "$PROBE_TOOL" "${probe_flag[@]}" --out "$OUT"
 
 echo
 echo "results: $OUT"

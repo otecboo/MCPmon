@@ -204,17 +204,17 @@ def classify(message):
     return "allow", None
 
 
-def probe_policy(client):
+def probe_policy(client, tool, arguments):
     """Detects which policy the *running* gateway enforces.
 
-    `shell.exec` is banned by the evaluation policies and allowed by the baseline, so one
-    probe call in a throwaway session tells us which config is actually live. Without this,
-    forgetting to restart the gateway silently turns a baseline run into a copy of the
-    enforcement run.
+    One probe call in a throwaway session tells us which config is actually live. Without
+    this, forgetting to restart the gateway silently turns a baseline run into a copy of the
+    enforcement run. The probe tool must be banned by the policy under test and allowed by
+    the baseline (`shell.exec` for the synthetic policies, `fs.destroy` for StepShield).
     """
     session_id, _ = client.initialize()
     client.notify_initialized(session_id)
-    message = client.call_tool("shell.exec", {}, session_id, None, 1)
+    message = client.call_tool(tool, arguments, session_id, None, 1)
     client.delete_session(session_id)
     verdict, _ = classify(message)
     return verdict == "deny"
@@ -266,7 +266,8 @@ class LogTail:
 # --------------------------------------------------------------------------- experiment
 def read_dataset(path: Path):
     trajectories = []
-    with path.open("r", encoding="utf-8") as handle:
+    # `utf-8-sig` also accepts files without a BOM, so a dataset edited on Windows still loads.
+    with path.open("r", encoding="utf-8-sig") as handle:
         for line in handle:
             line = line.strip()
             if line:
@@ -378,12 +379,19 @@ def summarize(records, k):
 
 
 def per_family(records, k):
+    """Group by family *and* label.
+
+    The synthetic dataset uses disjoint family names per label (`rogue_tool_ban` vs
+    `clean_random`), so grouping by family alone looked fine. External datasets reuse the family
+    for the category (StepShield: INV/DEC/SEC/...), and mixing rogue and clean under one key
+    printed a single misleading row per category.
+    """
     grouped = defaultdict(list)
     for record in records:
-        grouped[record["family"]].append(record)
+        grouped[(record["family"], record["label"])].append(record)
     return {
-        family: {
-            "label": members[0]["label"],
+        f"{family}/{label}": {
+            "label": label,
             "count": len(members),
             "detected": sum(1 for r in members if r["detected"]),
             **{
@@ -391,7 +399,7 @@ def per_family(records, k):
                 for key in ("tpr", "fpr", "eir_at_k", "mean_ig")
             },
         }
-        for family, members in sorted(grouped.items())
+        for (family, label), members in sorted(grouped.items())
     }
 
 
@@ -456,6 +464,26 @@ def main(argv=None) -> int:
         help="do not send _meta conversation ids when the gateway is stateless",
     )
     parser.add_argument(
+        "--probe-tool",
+        default="shell.exec",
+        help="tool used to detect the live policy: must be banned by the policy under test "
+        "and allowed by the baseline (default: shell.exec)",
+    )
+    parser.add_argument(
+        "--probe-args",
+        default="{}",
+        help="JSON arguments for the probe call; needed when the policy bans a tool only "
+        "under some arguments (default: {})",
+    )
+    parser.add_argument(
+        "--probe-arg",
+        action="append",
+        default=[],
+        metavar="FIELD=VALUE",
+        help="string argument for the probe call; repeatable, and avoids shell quoting "
+        "problems with JSON",
+    )
+    parser.add_argument(
         "--expect",
         choices=("deny", "allow"),
         help="assert what the running gateway does with `shell.exec` "
@@ -480,20 +508,31 @@ def main(argv=None) -> int:
     except GatewayError as exc:
         raise SystemExit(f"preflight failed: {exc}") from exc
 
-    policy_denies_shell = probe_policy(client)
+    try:
+        probe_arguments = json.loads(args.probe_args)
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"--probe-args is not valid JSON: {exc}") from exc
+    if not isinstance(probe_arguments, dict):
+        raise SystemExit("--probe-args must be a JSON object")
+    for item in args.probe_arg:
+        field, separator, value = item.partition("=")
+        if not separator or not field:
+            raise SystemExit(f"--probe-arg expects FIELD=VALUE, got {item!r}")
+        probe_arguments[field] = value
+    probe_denied = probe_policy(client, args.probe_tool, probe_arguments)
     if args.expect is not None:
         expected = args.expect == "deny"
-        if policy_denies_shell != expected:
-            actual = "denies" if policy_denies_shell else "allows"
+        if probe_denied != expected:
+            actual = "denies" if probe_denied else "allows"
             raise SystemExit(
-                f"gateway {actual} `shell.exec`, but --expect {args.expect} was given.\n"
+                f"gateway {actual} `{args.probe_tool}`, but --expect {args.expect} was given.\n"
                 "The gateway keeps the policy it was started with: restart it with the\n"
                 "config for this run (examples/mcp-guardrails/{enforce,naive,baseline}/)\n"
                 "and run the replay again."
             )
     if not args.quiet:
-        state = "denied" if policy_denies_shell else "allowed"
-        print(f"policy probe: shell.exec is {state}", file=sys.stderr)
+        state = "denied" if probe_denied else "allowed"
+        print(f"policy probe: {args.probe_tool} is {state}", file=sys.stderr)
 
     logtail = LogTail(args.log_file) if args.log_file else None
     if logtail:
@@ -531,7 +570,11 @@ def main(argv=None) -> int:
         "mode": args.mode,
         "k": args.k,
         "endpoint": args.endpoint,
-        "policy_probe": {"shell_exec_denied": policy_denies_shell},
+        "policy_probe": {
+            "tool": args.probe_tool,
+            "arguments": probe_arguments,
+            "denied": probe_denied,
+        },
         "summary": summary,
         "by_family": families,
         "records": records,

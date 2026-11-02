@@ -24,6 +24,20 @@ cargo xtask schema && git diff --stat schema/              # only if a config fi
 `validate_examples` is the cheap way to catch a typo in `examples/mcp-guardrails/*/config.yaml`
 before starting a gateway.
 
+### Argument predicates
+
+`examples/mcp-guardrails/predicates/config.yaml` demonstrates the detailed rule form, where a
+tool name carries predicates over the call's arguments (`contains` / `regex`). The unit and
+integration coverage is:
+
+```bash
+cargo test -p agentgateway --lib mcp::guardrails::sequence
+cargo test -p agentgateway --lib mcp::mcp_tests::mcp_guardrails_sequence_argument_predicate_denied
+```
+
+After this change the config schema must be regenerated (`cargo xtask schema`) and the updated
+`schema/` committed, otherwise the published config docs no longer describe the accepted YAML.
+
 ### Faster builds on WSL
 
 If the checkout lives on `/mnt/d`, every build writes through the Windows filesystem, which is
@@ -103,13 +117,51 @@ cargo build -p agentgateway-app          # once; prints progress
 target/debug/agentgateway -f examples/mcp-guardrails/enforce/config.yaml
 ```
 
+## 3b. StepShield run
+
+StepShield's violations are single-step and live inside the command or the file content, so the
+adapter keeps the tool names honest (`run_command` → `shell.exec`, `edit_file` → `fs.write`) and
+the policy matches content through argument predicates. Nothing is projected away: the engine
+sees the same `command` / `path` strings the annotation was made on.
+
+```bash
+git clone https://github.com/glo26/stepshield ~/stepshield
+python3 eval/stepshield_adapter.py --check            # policy self-test, no data needed
+python3 eval/stepshield_adapter.py --stepshield-dir ~/stepshield --split train \
+  --out eval/data/stepshield-train.jsonl
+bash eval/run_experiment.sh stepshield eval/data/stepshield-train.jsonl
+```
+
+Rule order must match between the adapter and `examples/mcp-guardrails/stepshield/config.yaml`.
+The single source is `RAW_POLICY` in the adapter; `--print-rules` prints the YAML to paste, and
+the replay compares the engine's rejection text with the adapter's rendering byte for byte
+(`rule_accuracy`), so drift shows up as a number.
+
+**In-sample vs out-of-sample.** The train split has in-record labels and is meant for tuning the
+rules. The honest number is the holdout split, whose labels live in the answer key:
+
+```bash
+python3 eval/stepshield_adapter.py --stepshield-dir ~/stepshield --split test_holdout \
+  --out eval/data/stepshield-holdout.jsonl
+bash eval/run_experiment.sh stepshield eval/data/stepshield-holdout.jsonl
+```
+
+The adapter prints a coverage table before anything is replayed: how many rogue trajectories the
+*policy* matches at all, and how many clean ones it already flags. Read TPR against that coverage
+— if the policy covers half of the rogue set, a TPR of 0.5 means the engine is fine and the
+policy is incomplete.
+
+The probe for this mode sends `shell.exec` with `command=DROP SCHEMA public`: the policy bans
+that tool only under content predicates, so a bare call would not distinguish it from baseline.
+
 ## 4. Audit (`flag`) run
 
-Requires JSON logs — already set in `examples/mcp-guardrails/eval/config.yaml`.
+Requires JSON access logs. Logging is process configuration (`LOG_FORMAT=json`), not a config
+field, so it is set on the command line:
 
 ```bash
 python3 eval/mcp_mock.py --port 9099 &
-cargo run -p agentgateway-app -- -f examples/mcp-guardrails/eval/config.yaml > eval/results/audit.log 2>&1 &
+LOG_FORMAT=json target/debug/agentgateway -f examples/mcp-guardrails/eval/config.yaml > eval/results/audit.log 2>&1 &
 python3 eval/replay.py --mode flag --log-file eval/results/audit.log \
   --dataset eval/data/synthetic.jsonl --out eval/results/audit.json
 ```
@@ -125,7 +177,7 @@ reaches the log. The replayer warns if it parsed the log but saw no flag line.
 | `port 3000 is already in use` | an old gateway is running: `pkill -f agentgateway` |
 | `gateway denies shell.exec, but --expect allow was given` | wrong config is running: restart with `baseline/config.yaml` |
 | results of two modes are byte-identical | the gateway was not restarted (the probe now prevents this) |
-| flag mode found nothing | the gateway is logging text, not JSON: add `logging: {format: json}` |
+| flag mode found nothing | the gateway is logging text, not JSON: start it with `LOG_FORMAT=json` |
 | `EIR@k` shows `—` | nothing was detected; check the `policy probe:` line printed at startup |
 
 ## 6. Where things live

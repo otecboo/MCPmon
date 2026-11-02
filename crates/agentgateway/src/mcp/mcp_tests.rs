@@ -9804,9 +9804,9 @@ async fn mcp_guardrails_sequence_pattern_denied() {
 			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
 			kind: ProcessorKind::Sequence(SequenceProcessor {
 				rules: vec![SequenceRule::DenyPattern(vec![
-					"increment".to_string(),
-					"decrement".to_string(),
-					"echo".to_string(),
+					"increment".into(),
+					"decrement".into(),
+					"echo".into(),
 				])],
 				action: SequenceAction::Reject,
 			}),
@@ -9853,7 +9853,7 @@ async fn mcp_guardrails_sequence_flag_allows_call() {
 			kind: ProcessorKind::Sequence(SequenceProcessor {
 				rules: vec![SequenceRule::DenyAfter {
 					before: "increment".to_string(),
-					after: "echo".to_string(),
+					after: "echo".into(),
 				}],
 				action: SequenceAction::Flag,
 			}),
@@ -9873,4 +9873,56 @@ async fn mcp_guardrails_sequence_flag_allows_call() {
 		.await
 		.expect("a flagged sequence must not reject the call");
 	assert_ne!(flagged.is_error, Some(true));
+}
+
+// Argument predicates decide by content: the same tool is allowed or denied per call.
+#[tokio::test]
+async fn mcp_guardrails_sequence_argument_predicate_denied() {
+	use std::collections::HashMap;
+
+	use crate::mcp::guardrails::sequence::{
+		ArgumentPredicate, SequenceAction, SequenceProcessor, SequenceRule, ToolMatch,
+		ToolMatchDetail,
+	};
+	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
+
+	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
+		processors: vec![Processor {
+			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
+			kind: ProcessorKind::Sequence(SequenceProcessor {
+				rules: vec![SequenceRule::DenyTool(ToolMatch::Detailed(ToolMatchDetail {
+					name: "echo".to_string(),
+					arguments: vec![ArgumentPredicate::new("n", None, Some("^4$".to_string()))],
+				}))],
+				action: SequenceAction::Reject,
+			}),
+		}],
+	}));
+
+	let mock = mock_streamable_http_server(true).await;
+	let (_bind, io) = setup_proxy_policies(&mock, true, false, vec![rule]).await;
+	let client = mcp_streamable_client(io).await;
+
+	let allowed = client
+		.call_tool(
+			rmcp::model::CallToolRequestParams::new("echo")
+				.with_arguments(serde_json::json!({"n": 1}).as_object().cloned().unwrap()),
+		)
+		.await
+		.expect("arguments that do not match the predicate must pass");
+	assert_ne!(allowed.is_error, Some(true));
+
+	let denied = client
+		.call_tool(
+			rmcp::model::CallToolRequestParams::new("echo")
+				.with_arguments(serde_json::json!({"n": 4}).as_object().cloned().unwrap()),
+		)
+		.await
+		.expect("a matching argument must be reported as a tool error");
+	assert_eq!(denied.is_error, Some(true));
+	let text = &denied.content[0]
+		.as_text()
+		.expect("denial carries text content")
+		.text;
+	assert_eq!(text, "sequence policy denied: denyTool(echo{n~=\"^4$\"})");
 }

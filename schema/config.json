@@ -5123,7 +5123,7 @@
           "type": "object",
           "properties": {
             "denyTool": {
-              "type": "string"
+              "$ref": "#/$defs/ToolMatch"
             }
           },
           "required": [
@@ -5142,7 +5142,7 @@
                   "type": "string"
                 },
                 "after": {
-                  "type": "string"
+                  "$ref": "#/$defs/ToolMatch"
                 }
               },
               "additionalProperties": false,
@@ -5164,7 +5164,7 @@
             "denyPattern": {
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "#/$defs/ToolMatch"
               }
             }
           },
@@ -5173,6 +5173,68 @@
           ],
           "additionalProperties": false
         }
+      ]
+    },
+    "ToolMatch": {
+      "description": "A tool name, optionally constrained by predicates over the call's arguments.",
+      "anyOf": [
+        {
+          "description": "Bare name: `denyTool: shell.exec`.",
+          "type": "string"
+        },
+        {
+          "description": "Name plus argument predicates: `denyTool: {name: ..., arguments: [...]}`.",
+          "$ref": "#/$defs/ToolMatchDetail"
+        }
+      ]
+    },
+    "ToolMatchDetail": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Tool name in the target's own namespace.",
+          "type": "string"
+        },
+        "arguments": {
+          "description": "Predicates over `arguments`; an empty list behaves like the bare form.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ArgumentPredicate"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "ArgumentPredicate": {
+      "description": "One predicate over a field of the call's `arguments`.",
+      "type": "object",
+      "properties": {
+        "field": {
+          "description": "Top-level field of `arguments` to test, e.g. `command` or `path`.",
+          "type": "string"
+        },
+        "contains": {
+          "description": "Case-insensitive substring the field must contain.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "regex": {
+          "description": "Regular expression the field must match (Rust `regex` syntax).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "field"
       ]
     },
     "SequenceAction": {

@@ -264,11 +264,26 @@
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -894,11 +909,26 @@
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -1112,11 +1142,26 @@
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -1292,11 +1337,26 @@
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -1855,11 +1915,26 @@
 |`policies[].policy.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`policies[].policy.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`policies[].policy.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`policies[].policy.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`policies[].policy.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`policies[].policy.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`policies[].policy.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`policies[].policy.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`policies[].policy.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`policies[].policy.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`policies[].policy.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -2485,11 +2560,26 @@
 |`backends[].ai.policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].ai.policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`backends[].ai.policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -2703,11 +2793,26 @@
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -2881,11 +2986,26 @@
 |`backends[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`backends[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -3023,11 +3143,26 @@
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -3653,11 +3788,26 @@
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -3871,11 +4021,26 @@
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -4051,11 +4216,26 @@
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -4682,11 +4862,26 @@
 |`routes[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`routes[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`routes[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routes[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -5312,11 +5507,26 @@
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -5530,11 +5740,26 @@
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -5710,11 +5935,26 @@
 |`routes[].backends[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
@@ -6429,11 +6669,26 @@
 |`mcp.policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`mcp.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
 |`mcp.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
-|`mcp.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyTool.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`mcp.policies.mcpGuardrails.processors[].rules[].denyAfter`|object|Deny `after` once `before` was called earlier in the same session.|
 |`mcp.policies.mcpGuardrails.processors[].rules[].denyAfter.before`|string||
-|`mcp.policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string||
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyAfter.after`|string|A tool name, optionally constrained by predicates over the call's arguments.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyAfter.after.name`|string|Tool name in the target's own namespace.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyAfter.after.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`mcp.policies.mcpGuardrails.processors[].rules[].denyPattern`|[]string|Deny the call that makes the chain end with this sequence.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyPattern[].name`|string|Tool name in the target's own namespace.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`mcp.policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
 |`mcp.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`mcp.policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
