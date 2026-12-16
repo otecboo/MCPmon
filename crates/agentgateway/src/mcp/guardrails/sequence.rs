@@ -195,7 +195,7 @@ impl ToolMatch {
 	}
 
 	/// Name equality plus every argument predicate, when the rule has any.
-	fn matches(&self, tool: &str, arguments: Option<&serde_json::Value>) -> bool {
+	pub(crate) fn matches(&self, tool: &str, arguments: Option<&serde_json::Value>) -> bool {
 		if self.name() != tool {
 			return false;
 		}
@@ -217,7 +217,7 @@ impl ToolMatch {
 	}
 
 	/// Human-readable form used in rejection messages, flag metadata and logs.
-	fn describe(&self) -> String {
+	pub(crate) fn describe(&self) -> String {
 		let mut out = self.name().to_string();
 		for predicate in self.predicates() {
 			if let Some(needle) = &predicate.contains {

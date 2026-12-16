@@ -38,6 +38,7 @@ impl McpGuardrailsDynamicMetadata {
 mod client;
 mod expression;
 pub mod methods;
+pub mod pattern;
 pub mod phase;
 pub mod sequence;
 
