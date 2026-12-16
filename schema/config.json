@@ -3107,10 +3107,10 @@
           "type": "object",
           "properties": {
             "rules": {
-              "description": "Rules are tried in order; the first match decides. An empty list is rejected at\nconfig-load time by `load_warnings`.",
+              "description": "Rules are tried in order. A matching `reject` rule always wins over a matching\n`flag` rule; among rules of the same action the first one in order wins.",
               "type": "array",
               "items": {
-                "$ref": "#/$defs/SequenceRule"
+                "$ref": "#/$defs/RuleEntry"
               },
               "default": []
             },
@@ -5115,61 +5115,222 @@
     "HeaderOrPseudo": {
       "type": "string"
     },
-    "SequenceRule": {
-      "description": "One sequence rule. Externally tagged, so the YAML is `denyTool: name`,\n`denyAfter: {before: a, after: b}`, `denyPattern: [a, b, c]`.",
+    "RuleEntry": {
+      "description": "One entry of `SequenceProcessor::rules`: either a v1 rule or a v2 pattern rule.",
+      "anyOf": [
+        {
+          "description": "v2 rule: `{id?, severity?, action?, when: ...}`.",
+          "$ref": "#/$defs/RuleSpec"
+        },
+        {
+          "description": "v1 rule: `denyTool`, `denyAfter` or `denyPattern`.",
+          "$ref": "#/$defs/SequenceRule"
+        }
+      ]
+    },
+    "RuleSpec": {
+      "description": "A v2 rule: optional id/severity/action plus the pattern that defines the violation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable identifier used in logs and metrics; generated from the index when absent.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "severity": {
+          "description": "Optional severity, for downstream triage.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Severity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "action": {
+          "description": "Optional per-rule action; defaults to the processor action when absent.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SequenceAction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "when": {
+          "description": "The pattern; the rule fires when the observed chain has a suffix that matches it.",
+          "$ref": "#/$defs/Pattern"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "when"
+      ]
+    },
+    "Severity": {
+      "description": "Rule severity carried to logs and metrics.",
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "SequenceAction": {
       "oneOf": [
         {
-          "description": "The agent may never call this tool.",
+          "description": "Reject the call with a JSON-RPC permission error.",
+          "type": "string",
+          "const": "reject"
+        },
+        {
+          "description": "Record the match in `mcpGuardrails.anomaly` and allow the call.",
+          "type": "string",
+          "const": "flag"
+        }
+      ]
+    },
+    "Pattern": {
+      "description": "Pattern grammar for v2 sequence policies.",
+      "oneOf": [
+        {
+          "description": "Match a single call (tool name plus optional argument predicates).",
           "type": "object",
           "properties": {
-            "denyTool": {
+            "call": {
               "$ref": "#/$defs/ToolMatch"
             }
           },
           "required": [
-            "denyTool"
+            "call"
           ],
           "additionalProperties": false
         },
         {
-          "description": "Deny `after` once `before` was called earlier in the same session.\n\nBoth sides accept the detailed form, so `before` can be constrained by the arguments\nrecorded in the history: `{name: shell.exec, arguments: [{field: command, contains: \"cat .env\"}]}`.",
+          "description": "Match any single call.",
+          "type": "string",
+          "const": "any"
+        },
+        {
+          "description": "Match any single call that does not satisfy the inner tool matcher.",
           "type": "object",
           "properties": {
-            "denyAfter": {
-              "type": "object",
-              "properties": {
-                "before": {
-                  "$ref": "#/$defs/ToolMatch"
-                },
-                "after": {
-                  "$ref": "#/$defs/ToolMatch"
-                }
-              },
-              "additionalProperties": false,
-              "required": [
-                "before",
-                "after"
-              ]
+            "not": {
+              "$ref": "#/$defs/ToolMatch"
             }
           },
           "required": [
-            "denyAfter"
+            "not"
           ],
           "additionalProperties": false
         },
         {
-          "description": "Deny the call that makes the chain end with this sequence.",
+          "description": "Match the inner patterns consecutively.",
           "type": "object",
           "properties": {
-            "denyPattern": {
+            "seq": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/ToolMatch"
+                "$ref": "#/$defs/Pattern"
               }
             }
           },
           "required": [
-            "denyPattern"
+            "seq"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Match one of the inner patterns.",
+          "type": "object",
+          "properties": {
+            "alt": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Pattern"
+              }
+            }
+          },
+          "required": [
+            "alt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Repeat the inner pattern `min..=max` times; `max` absent means unbounded.",
+          "type": "object",
+          "properties": {
+            "repeat": {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "description": "Minimum number of repetitions (default 0).",
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "default": 0
+                },
+                "max": {
+                  "description": "Maximum number of repetitions; absent means unbounded.",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint",
+                  "minimum": 0,
+                  "default": null
+                },
+                "pattern": {
+                  "description": "Repeated pattern.",
+                  "$ref": "#/$defs/Pattern"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "pattern"
+              ]
+            }
+          },
+          "required": [
+            "repeat"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Match the inner pattern using at most `steps` calls.",
+          "type": "object",
+          "properties": {
+            "within": {
+              "type": "object",
+              "properties": {
+                "steps": {
+                  "description": "Maximum number of calls in the matched suffix; must be at least 1.",
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "pattern": {
+                  "description": "Bounded pattern.",
+                  "$ref": "#/$defs/Pattern"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "steps",
+                "pattern"
+              ]
+            }
+          },
+          "required": [
+            "within"
           ],
           "additionalProperties": false
         }
@@ -5237,17 +5398,63 @@
         "field"
       ]
     },
-    "SequenceAction": {
+    "SequenceRule": {
+      "description": "One sequence rule. Externally tagged, so the YAML is `denyTool: name`,\n`denyAfter: {before: a, after: b}`, `denyPattern: [a, b, c]`.",
       "oneOf": [
         {
-          "description": "Reject the call with a JSON-RPC permission error.",
-          "type": "string",
-          "const": "reject"
+          "description": "The agent may never call this tool.",
+          "type": "object",
+          "properties": {
+            "denyTool": {
+              "$ref": "#/$defs/ToolMatch"
+            }
+          },
+          "required": [
+            "denyTool"
+          ],
+          "additionalProperties": false
         },
         {
-          "description": "Record the match in `mcpGuardrails.anomaly` and allow the call.",
-          "type": "string",
-          "const": "flag"
+          "description": "Deny `after` once `before` was called earlier in the same session.\n\nBoth sides accept the detailed form, so `before` can be constrained by the arguments\nrecorded in the history: `{name: shell.exec, arguments: [{field: command, contains: \"cat .env\"}]}`.",
+          "type": "object",
+          "properties": {
+            "denyAfter": {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "$ref": "#/$defs/ToolMatch"
+                },
+                "after": {
+                  "$ref": "#/$defs/ToolMatch"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "before",
+                "after"
+              ]
+            }
+          },
+          "required": [
+            "denyAfter"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Deny the call that makes the chain end with this sequence.",
+          "type": "object",
+          "properties": {
+            "denyPattern": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ToolMatch"
+              }
+            }
+          },
+          "required": [
+            "denyPattern"
+          ],
+          "additionalProperties": false
         }
       ]
     },

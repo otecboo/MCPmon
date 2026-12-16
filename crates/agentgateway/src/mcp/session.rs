@@ -654,6 +654,12 @@ impl Session {
 								.map(|backend| mcp::history::scope(backend, &ctx, ctr.extensions.get()))
 						});
 						if let (Some(store), Some(key)) = (history.as_ref(), history_key.as_ref()) {
+							ctx
+								.extensions_mut()
+								.insert(Arc::new(mcp::history::McpSessionScope {
+									store: store.clone(),
+									key: key.clone(),
+								}));
 							ctx.extensions_mut().insert(store.snapshot(key));
 						}
 						let tn = tool.to_string();
@@ -672,15 +678,44 @@ impl Session {
 							&name,
 						))
 						.await?;
-						// Only authorized calls enter the chain, so denied attempts cannot poison
-						// later decisions.
+						// Phase 2: only authorized calls enter the chain and advance monitor state.
+						// The commit re-evaluates every pending policy under the current state, so a
+						// concurrent call in this session cannot slip a forbidden combination through.
 						if let (Some(store), Some(key)) = (history.as_ref(), history_key.as_ref()) {
-							// The snapshot lets a rule constrain earlier steps by content, which is
-							// what makes chains expressible when one tool covers everything.
+							let pending = ctx
+								.extensions()
+								.get::<mcp::guardrails::sequence::PendingSequenceCommits>()
+								.cloned()
+								.map(|pending| pending.take())
+								.unwrap_or_default();
+							let tentative_anomaly = mcp::guardrails::sequence::had_tentative_anomaly(&ctx);
 							let record = mcp::history::CallRecord::new(&*service_name, tool).with_args(
 								mcp::history::CallArgs::from_map(ctr.params.arguments.as_ref()),
 							);
-							store.record(key.clone(), record);
+							match store.commit_sequence(key, pending, record) {
+								Ok(commit) => {
+									let payload = commit
+										.flags
+										.first()
+										.map(|flag| mcp::guardrails::sequence::flag_payload(flag, tool));
+									if payload.is_some() || tentative_anomaly {
+										mcp::guardrails::sequence::publish_anomaly(&mut ctx, payload);
+									}
+									mcp::guardrails::sequence::clear_tentative_anomaly(&mut ctx);
+								},
+								Err(reject) => {
+									if tentative_anomaly {
+										mcp::guardrails::sequence::publish_anomaly(&mut ctx, None);
+									}
+									mcp::guardrails::sequence::clear_tentative_anomaly(&mut ctx);
+									let rej = mcp::guardrails::sequence::reject_error_data(&reject.description);
+									return Err(UpstreamError::McpGuardrails {
+										rej,
+										was_tool_call: true,
+										downstream_modern: mcp::handler::ctx_downstream_modern(&ctx),
+									});
+								},
+							}
 						}
 						Box::pin(
 							self

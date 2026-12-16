@@ -1,9 +1,9 @@
-//! v2 pattern grammar, symbolic NFA compiler and runnable matcher.
+//! v2 pattern grammar, symbolic NFA compiler and pure-step matcher.
 //!
 //! This module is the runtime-independent first half of the v2 engine. It defines the
 //! declarative event-pattern grammar, compiles a pattern into a symbolic epsilon-NFA whose
-//! transitions are guarded by the existing [`ToolMatch`] predicates, and simulates that NFA
-//! over an event stream without ever determinizing it.
+//! transitions are guarded by interned tool matchers, and steps that NFA over an event stream
+//! without determinization and without mutating the previous state.
 //!
 //! # Grammar
 //!
@@ -15,36 +15,42 @@
 //!
 //! YAML/JSON uses external tags: `{call: "notes.read"}`, `any`, `{seq: [...]}`,
 //! `{alt: [...]}`, `{repeat: {min: 0, max: 3, pattern: ...}}`,
-//! `{within: {steps: 5, pattern: ...}}`.
+//! `{within: {steps: 5, pattern: ...}}`. `not(atom)` is a single-symbol predicate on
+//! `Σ \ {atom}`, not a complement of an arbitrary language.
 //!
 //! # Semantics
 //!
 //! A rule fires at the current event when the observed chain has a **suffix** accepted by the
-//! pattern. The simulator starts a fresh run at every event, so the language is suffix-closed
-//! and detection always happens on the first completing call — the same tail property the v1
-//! `denyPattern` had. A pattern that accepts the empty sequence is rejected at compile time:
-//! with suffix semantics it would fire on every call.
+//! pattern. Every step starts a fresh run at the start state, so the language is suffix-closed
+//! and detection happens on the first completing call. A pattern that accepts the empty sequence
+//! is rejected at compile time (it would fire on every call). `within` bounds the number of
+//! calls in the matched suffix and is compiled as a layered product of the inner NFA.
 //!
-//! `within` bounds the number of calls in the matched suffix, not wall-clock time; the
-//! result is still a regular language, compiled as a layered product of the inner NFA.
+//! # Hot path
+//!
+//! Atom predicates are evaluated once per request by [`AtomPool::evaluate`] into an
+//! [`AtomEval`]; the per-rule step then only indexes that vector. Epsilon closures are
+//! precomputed at compile time, and the active set is a [`StateMask`]: `u64` for patterns with
+//! at most 64 states (no allocation per step) and `Box<[u64]>` above that. [`CompiledPattern::step`]
+//! is a pure function: it never mutates the incoming [`PatternState`], so the session layer can
+//! speculatively evaluate all rules and commit them only if none rejects.
 //!
 //! # v1 compatibility
 //!
 //! [`legacy_pattern`] maps the three existing rule forms onto this grammar:
-//!
-//! * `denyTool(m)` -> `Call(m)`;
-//! * `denyPattern([m1, ..., mk])` -> `Seq(Call(m1), ..., Call(mk))`;
-//! * `denyAfter(before, after)` ->
-//!   `Seq(Call(before), Repeat(Any, 0..), Call(after))`.
-//!
-//! The v1 engine is still the one wired into `SequenceRule`; this module is the grammar and
-//! compiler that the session-state monitor will consume in the next step.
+//! `denyTool(m)` -> `Call(m)`; `denyPattern([m1..mk])` -> `Seq(m1..mk)`;
+//! `denyAfter(before, after)` -> `Seq(Call(before), Repeat(Any, 0..), Call(after))`.
+//! The equivalence is exercised on enumerated and randomized traces in the tests below.
 
 #![allow(dead_code)]
 
 use std::collections::HashMap;
 
-use crate::mcp::guardrails::sequence::{SequenceAction, SequenceRule, ToolMatch};
+use regex::Regex;
+
+use crate::mcp::guardrails::sequence::{
+	ArgumentPredicate, SequenceAction, SequenceRule, ToolMatch,
+};
 use crate::{apply, schema, schema_enum};
 
 /// Upper bound on NFA states one compiled pattern may allocate.
@@ -76,7 +82,7 @@ pub enum Pattern {
 	},
 	/// Match the inner pattern using at most `steps` calls.
 	Within {
-		/// Maximum number of calls in the matched suffix.
+		/// Maximum number of calls in the matched suffix; must be at least 1.
 		steps: usize,
 		/// Bounded pattern.
 		pattern: Box<Pattern>,
@@ -111,9 +117,6 @@ pub struct RuleSpec {
 }
 
 /// Compiles the three v1 rule forms into the v2 pattern grammar.
-///
-/// v1 bounded history at 64 calls; the v2 pattern engine has no such limit. On chains shorter
-/// than the window the two are equivalent (verified by the tests below).
 pub fn legacy_pattern(rule: &SequenceRule) -> Option<Pattern> {
 	match rule {
 		SequenceRule::DenyTool(matcher) => Some(Pattern::Call(matcher.clone())),
@@ -142,11 +145,228 @@ pub fn legacy_pattern(rule: &SequenceRule) -> Option<Pattern> {
 	}
 }
 
+impl Pattern {
+	/// Human-readable rendering used in rejection messages and flag metadata.
+	pub fn describe(&self) -> String {
+		match self {
+			Pattern::Call(matcher) => format!("call({})", matcher.describe()),
+			Pattern::Any => "any".to_string(),
+			Pattern::Not(matcher) => format!("not({})", matcher.describe()),
+			Pattern::Seq(parts) => format!("seq({})", render(parts, " -> ")),
+			Pattern::Alt(branches) => format!("alt({})", render(branches, " | ")),
+			Pattern::Repeat { min, max, pattern } => match max {
+				Some(max) => format!("repeat[{min}..={max}]({})", pattern.describe()),
+				None => format!("repeat[{min}..]({})", pattern.describe()),
+			},
+			Pattern::Within { steps, pattern } => {
+				format!("within({steps}, {})", pattern.describe())
+			},
+		}
+	}
+
+	/// Every tool matcher in this pattern, for config validation.
+	pub fn tool_matches(&self) -> Vec<&ToolMatch> {
+		let mut out = Vec::new();
+		self.collect_tool_matches(&mut out);
+		out
+	}
+
+	fn collect_tool_matches<'a>(&'a self, out: &mut Vec<&'a ToolMatch>) {
+		match self {
+			Pattern::Call(matcher) | Pattern::Not(matcher) => out.push(matcher),
+			Pattern::Any => {},
+			Pattern::Seq(parts) | Pattern::Alt(parts) => {
+				for part in parts {
+					part.collect_tool_matches(out);
+				}
+			},
+			Pattern::Repeat { pattern, .. } | Pattern::Within { pattern, .. } => {
+				pattern.collect_tool_matches(out)
+			},
+		}
+	}
+}
+
+fn render(patterns: &[Pattern], separator: &str) -> String {
+	patterns
+		.iter()
+		.map(Pattern::describe)
+		.collect::<Vec<_>>()
+		.join(separator)
+}
+
+// --------------------------------------------------------------------------- atom pool
+
+/// One argument predicate compiled for the hot path: lowercase needle and regex are cached.
+#[derive(Debug, Clone)]
+struct CompiledPredicate {
+	field: String,
+	contains_lower: Option<String>,
+	regex: Option<Regex>,
+	/// No matcher, or an invalid regex: the predicate can never hold.
+	impossible: bool,
+}
+
+impl CompiledPredicate {
+	fn from_argument(predicate: &ArgumentPredicate) -> Self {
+		let mut impossible = predicate.contains.is_none() && predicate.regex.is_none();
+		let contains_lower = predicate
+			.contains
+			.as_ref()
+			.map(|needle| needle.to_lowercase());
+		let regex = match &predicate.regex {
+			Some(pattern) => match Regex::new(pattern) {
+				Ok(regex) => Some(regex),
+				Err(_) => {
+					impossible = true;
+					None
+				},
+			},
+			None => None,
+		};
+		Self {
+			field: predicate.field.clone(),
+			contains_lower,
+			regex,
+			impossible,
+		}
+	}
+
+	fn matches(&self, arguments: Option<&serde_json::Value>) -> bool {
+		if self.impossible {
+			return false;
+		}
+		let Some(value) = arguments.and_then(|arguments| arguments.get(&self.field)) else {
+			return false;
+		};
+		let text = match value {
+			serde_json::Value::String(text) => text.clone(),
+			other => other.to_string(),
+		};
+		if let Some(needle) = &self.contains_lower
+			&& !text.to_lowercase().contains(needle)
+		{
+			return false;
+		}
+		if let Some(regex) = &self.regex
+			&& !regex.is_match(&text)
+		{
+			return false;
+		}
+		true
+	}
+}
+
+/// A tool matcher compiled for the hot path.
+#[derive(Debug, Clone)]
+struct CompiledAtom {
+	name: String,
+	predicates: Vec<CompiledPredicate>,
+}
+
+impl CompiledAtom {
+	fn from_matcher(matcher: &ToolMatch) -> Self {
+		Self {
+			name: matcher.name().to_string(),
+			predicates: matcher
+				.predicates()
+				.iter()
+				.map(CompiledPredicate::from_argument)
+				.collect(),
+		}
+	}
+
+	fn matches(&self, tool: &str, arguments: Option<&serde_json::Value>) -> bool {
+		if self.name != tool {
+			return false;
+		}
+		self
+			.predicates
+			.iter()
+			.all(|predicate| predicate.matches(arguments))
+	}
+}
+
+/// Policy-level pool of unique tool matchers.
+///
+/// One pool serves every rule of a `SequenceProcessor`. At each request the session layer calls
+/// [`AtomPool::evaluate`] once (outside the session lock) and passes the resulting [`AtomEval`]
+/// to every rule's [`CompiledPattern::step`]; no regex runs inside the state transition.
+#[derive(Debug, Default)]
+pub struct AtomPool {
+	atoms: Vec<CompiledAtom>,
+	index: HashMap<String, usize>,
+}
+
+impl AtomPool {
+	pub fn new() -> Self {
+		Self::default()
+	}
+
+	/// Interns a matcher and returns its global atom id.
+	pub fn intern(&mut self, matcher: &ToolMatch) -> usize {
+		let key = matcher.describe();
+		if let Some(index) = self.index.get(&key) {
+			return *index;
+		}
+		let index = self.atoms.len();
+		self.atoms.push(CompiledAtom::from_matcher(matcher));
+		self.index.insert(key, index);
+		index
+	}
+
+	/// Evaluates every atom once for one incoming call.
+	pub fn evaluate(&self, tool: &str, arguments: Option<&serde_json::Value>) -> AtomEval {
+		AtomEval {
+			matched: self
+				.atoms
+				.iter()
+				.map(|atom| atom.matches(tool, arguments))
+				.collect(),
+		}
+	}
+
+	pub fn len(&self) -> usize {
+		self.atoms.len()
+	}
+
+	pub fn is_empty(&self) -> bool {
+		self.atoms.is_empty()
+	}
+}
+
+/// Result of evaluating an [`AtomPool`] for one call.
+#[derive(Debug, Clone, Default)]
+pub struct AtomEval {
+	matched: Vec<bool>,
+}
+
+impl AtomEval {
+	/// Whether global atom `atom` matched the call.
+	pub fn is_matched(&self, atom: usize) -> bool {
+		self.matched.get(atom).copied().unwrap_or(false)
+	}
+}
+
+// --------------------------------------------------------------------------- NFA
+
 /// A guard on one symbol transition.
 #[derive(Clone, Debug)]
 enum Guard {
 	Any,
-	Atom { index: usize, negated: bool },
+	Atom { atom: usize, negated: bool },
+}
+
+impl Guard {
+	fn matches(&self, eval: &AtomEval) -> bool {
+		match self {
+			Guard::Any => true,
+			Guard::Atom { atom, negated } => {
+				let hit = eval.is_matched(*atom);
+				if *negated { !hit } else { hit }
+			},
+		}
+	}
 }
 
 /// A symbol transition (consumes one call event).
@@ -163,20 +383,14 @@ struct State {
 	trans: Vec<Transition>,
 }
 
-/// Builder for an epsilon-NFA with interned tool matchers.
+/// Builder for an epsilon-NFA. Atom ids are global and interned in the shared [`AtomPool`].
 struct Builder {
 	states: Vec<State>,
-	atoms: Vec<ToolMatch>,
-	atom_index: HashMap<String, usize>,
 }
 
 impl Builder {
 	fn new() -> Self {
-		Self {
-			states: Vec::new(),
-			atoms: Vec::new(),
-			atom_index: HashMap::new(),
-		}
+		Self { states: Vec::new() }
 	}
 
 	fn new_state(&mut self) -> usize {
@@ -185,20 +399,9 @@ impl Builder {
 	}
 
 	fn eps(&mut self, from: usize, to: usize) {
-		if from != to {
+		if from != to && !self.states[from].eps.contains(&to) {
 			self.states[from].eps.push(to);
 		}
-	}
-
-	fn atom(&mut self, matcher: &ToolMatch) -> usize {
-		let key = matcher.describe();
-		if let Some(index) = self.atom_index.get(&key) {
-			return *index;
-		}
-		let index = self.atoms.len();
-		self.atoms.push(matcher.clone());
-		self.atom_index.insert(key, index);
-		index
 	}
 
 	fn check_limit(&self) -> Result<(), String> {
@@ -225,36 +428,40 @@ fn single(b: &mut Builder, guard: Guard) -> Frag {
 	Frag { start, accept }
 }
 
-fn compile_pattern(pattern: &Pattern, b: &mut Builder) -> Result<Frag, String> {
+fn compile_pattern(
+	pattern: &Pattern,
+	b: &mut Builder,
+	pool: &mut AtomPool,
+) -> Result<Frag, String> {
 	b.check_limit()?;
 	match pattern {
 		Pattern::Call(matcher) => {
-			let index = b.atom(matcher);
+			let atom = pool.intern(matcher);
 			Ok(single(
 				b,
 				Guard::Atom {
-					index,
+					atom,
 					negated: false,
 				},
 			))
 		},
 		Pattern::Not(matcher) => {
-			let index = b.atom(matcher);
+			let atom = pool.intern(matcher);
 			Ok(single(
 				b,
 				Guard::Atom {
-					index,
+					atom,
 					negated: true,
 				},
 			))
 		},
 		Pattern::Any => Ok(single(b, Guard::Any)),
-		Pattern::Seq(parts) => compile_seq(parts, b),
+		Pattern::Seq(parts) => compile_seq(parts, b, pool),
 		Pattern::Alt(branches) => {
 			let start = b.new_state();
 			let accept = b.new_state();
 			for branch in branches {
-				let frag = compile_pattern(branch, b)?;
+				let frag = compile_pattern(branch, b, pool)?;
 				b.eps(start, frag.start);
 				b.eps(frag.accept, accept);
 			}
@@ -279,7 +486,7 @@ fn compile_pattern(pattern: &Pattern, b: &mut Builder) -> Result<Frag, String> {
 			let start = b.new_state();
 			let mut tail = start;
 			for _ in 0..*min {
-				let frag = compile_pattern(pattern, b)?;
+				let frag = compile_pattern(pattern, b, pool)?;
 				b.eps(tail, frag.start);
 				tail = frag.accept;
 			}
@@ -288,7 +495,7 @@ fn compile_pattern(pattern: &Pattern, b: &mut Builder) -> Result<Frag, String> {
 				Some(max) => {
 					for _ in *min..*max {
 						let join = b.new_state();
-						let frag = compile_pattern(pattern, b)?;
+						let frag = compile_pattern(pattern, b, pool)?;
 						b.eps(tail, join);
 						b.eps(tail, frag.start);
 						b.eps(frag.accept, join);
@@ -298,7 +505,7 @@ fn compile_pattern(pattern: &Pattern, b: &mut Builder) -> Result<Frag, String> {
 				},
 				None => {
 					let loop_state = b.new_state();
-					let frag = compile_pattern(pattern, b)?;
+					let frag = compile_pattern(pattern, b, pool)?;
 					b.eps(tail, loop_state);
 					b.eps(loop_state, frag.start);
 					b.eps(frag.accept, loop_state);
@@ -308,14 +515,17 @@ fn compile_pattern(pattern: &Pattern, b: &mut Builder) -> Result<Frag, String> {
 			Ok(Frag { start, accept })
 		},
 		Pattern::Within { steps, pattern } => {
+			if *steps == 0 {
+				return Err("within: steps must be at least 1".to_string());
+			}
 			let mut sub = Builder::new();
-			let frag = compile_pattern(pattern, &mut sub)?;
-			embed_within(b, sub, &frag, *steps)
+			let frag = compile_pattern(pattern, &mut sub, pool)?;
+			embed_within(b, &sub, &frag, *steps)
 		},
 	}
 }
 
-fn compile_seq(parts: &[Pattern], b: &mut Builder) -> Result<Frag, String> {
+fn compile_seq(parts: &[Pattern], b: &mut Builder, pool: &mut AtomPool) -> Result<Frag, String> {
 	let Some((first, rest)) = parts.split_first() else {
 		// Empty concatenation is epsilon; it compiles when used inside a larger pattern.
 		let start = b.new_state();
@@ -323,11 +533,11 @@ fn compile_seq(parts: &[Pattern], b: &mut Builder) -> Result<Frag, String> {
 		b.eps(start, accept);
 		return Ok(Frag { start, accept });
 	};
-	let first = compile_pattern(first, b)?;
+	let first = compile_pattern(first, b, pool)?;
 	let start = first.start;
 	let mut tail = first.accept;
 	for part in rest {
-		let frag = compile_pattern(part, b)?;
+		let frag = compile_pattern(part, b, pool)?;
 		b.eps(tail, frag.start);
 		tail = frag.accept;
 	}
@@ -341,12 +551,10 @@ fn compile_seq(parts: &[Pattern], b: &mut Builder) -> Result<Frag, String> {
 ///
 /// Each sub-state is replicated once per layer `0..=steps`; symbol transitions advance a layer,
 /// epsilon transitions stay in the layer, and every layer's accept state links to one final
-/// accept. Because every symbol transition consumes a layer step, any accepted path uses at
-/// most `steps` calls. This keeps the language regular and the state count
-/// `O(states(sub) * (steps + 1))`.
+/// accept. Any accepted path therefore consumes at most `steps` calls.
 fn embed_within(
 	main: &mut Builder,
-	sub: Builder,
+	sub: &Builder,
 	frag: &Frag,
 	steps: usize,
 ) -> Result<Frag, String> {
@@ -367,11 +575,6 @@ fn embed_within(
 		main.new_state();
 	}
 	let state = |layer: usize, s: usize| base + layer * per_layer + s;
-	let atom_map = sub
-		.atoms
-		.iter()
-		.map(|atom| main.atom(atom))
-		.collect::<Vec<_>>();
 	for layer in 0..layers {
 		for (s, src) in sub.states.iter().enumerate() {
 			let target = state(layer, s);
@@ -380,15 +583,8 @@ fn embed_within(
 			}
 			if layer < steps {
 				for tr in &src.trans {
-					let guard = match tr.guard {
-						Guard::Any => Guard::Any,
-						Guard::Atom { index, negated } => Guard::Atom {
-							index: atom_map[index],
-							negated,
-						},
-					};
 					main.states[target].trans.push(Transition {
-						guard,
+						guard: tr.guard.clone(),
 						to: state(layer + 1, tr.to),
 					});
 				}
@@ -405,6 +601,84 @@ fn embed_within(
 	})
 }
 
+/// Compact set of active NFA states.
+///
+/// Up to 64 states fit in a single `u64` (copied by value, no allocation). Larger patterns
+/// (nested windows, long bounded repeats) use a boxed slice of words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum StateMask {
+	Small(u64),
+	Large(Box<[u64]>),
+}
+
+impl StateMask {
+	fn empty(states: usize) -> Self {
+		if states <= 64 {
+			Self::Small(0)
+		} else {
+			Self::Large(vec![0u64; (states + 63) / 64].into_boxed_slice())
+		}
+	}
+
+	fn set(&mut self, index: usize) {
+		match self {
+			Self::Small(bits) => *bits |= 1u64 << index,
+			Self::Large(words) => words[index / 64] |= 1u64 << (index % 64),
+		}
+	}
+
+	fn is_set(&self, index: usize) -> bool {
+		match self {
+			Self::Small(bits) => (*bits & (1u64 << index)) != 0,
+			Self::Large(words) => (words[index / 64] & (1u64 << (index % 64))) != 0,
+		}
+	}
+
+	fn union_with(&mut self, other: &Self) {
+		match (self, other) {
+			(Self::Small(left), Self::Small(right)) => *left |= *right,
+			(Self::Large(left), Self::Large(right)) => {
+				for (left, right) in left.iter_mut().zip(right.iter()) {
+					*left |= *right;
+				}
+			},
+			_ => unreachable!("state masks must describe the same automaton"),
+		}
+	}
+
+	fn for_each(&self, mut visit: impl FnMut(usize)) {
+		match self {
+			Self::Small(bits) => {
+				let mut bits = *bits;
+				while bits != 0 {
+					let index = bits.trailing_zeros() as usize;
+					visit(index);
+					bits &= bits - 1;
+				}
+			},
+			Self::Large(words) => {
+				for (word_index, word) in words.iter().enumerate() {
+					let mut bits = *word;
+					while bits != 0 {
+						let index = word_index * 64 + bits.trailing_zeros() as usize;
+						visit(index);
+						bits &= bits - 1;
+					}
+				}
+			},
+		}
+	}
+}
+
+/// Active-state snapshot of one rule, separate from the compiled automaton.
+///
+/// The state is a plain value: [`CompiledPattern::step`] returns a new state and never mutates
+/// the incoming one, so a session can evaluate rules speculatively and commit them together.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PatternState {
+	mask: StateMask,
+}
+
 /// A compiled symbolic NFA for one pattern.
 #[derive(Clone, Debug)]
 pub struct CompiledPattern {
@@ -416,47 +690,64 @@ struct Nfa {
 	states: Vec<State>,
 	start: usize,
 	accept: usize,
-	atoms: Vec<ToolMatch>,
+	eps_closure: Vec<StateMask>,
+	start_closure: StateMask,
 }
 
 impl CompiledPattern {
-	/// Compiles a pattern, rejecting empty-matching patterns and state-budget overflows.
-	pub fn compile(pattern: &Pattern) -> Result<Self, String> {
+	/// Compiles a pattern into the shared atom pool.
+	pub fn compile(pattern: &Pattern, pool: &mut AtomPool) -> Result<Self, String> {
 		let mut builder = Builder::new();
-		let frag = compile_pattern(pattern, &mut builder)?;
+		let frag = compile_pattern(pattern, &mut builder, pool)?;
 		builder.check_limit()?;
-		let mut seen = vec![false; builder.states.len()];
-		let mut stack = vec![frag.start];
-		while let Some(state) = stack.pop() {
-			if seen[state] {
-				continue;
-			}
-			seen[state] = true;
-			for &next in &builder.states[state].eps {
-				stack.push(next);
-			}
-		}
-		if seen[frag.accept] {
+		let start_closure = epsilon_closure_of(&builder.states, frag.start);
+		if start_closure.is_set(frag.accept) {
 			return Err(
 				"pattern matches the empty sequence; a suffix rule would fire on every call".to_string(),
 			);
 		}
+		let eps_closure = (0..builder.states.len())
+			.map(|state| epsilon_closure_of(&builder.states, state))
+			.collect::<Vec<_>>();
 		Ok(Self {
 			nfa: Nfa {
 				states: builder.states,
 				start: frag.start,
 				accept: frag.accept,
-				atoms: builder.atoms,
+				eps_closure,
+				start_closure,
 			},
 		})
 	}
 
-	/// Creates a runner for one session's event stream.
-	pub fn run(&self) -> PatternRun<'_> {
-		PatternRun {
-			nfa: &self.nfa,
-			active: vec![false; self.nfa.states.len()],
+	/// The state before any call of a session.
+	pub fn initial_state(&self) -> PatternState {
+		PatternState {
+			mask: StateMask::empty(self.nfa.states.len()),
 		}
+	}
+
+	/// Pure transition: does not mutate `state`; returns the next state and whether the pattern
+	/// completes at this call.
+	pub fn step(&self, state: &PatternState, eval: &AtomEval) -> (PatternState, bool) {
+		let nfa = &self.nfa;
+		let states = nfa.states.len();
+		// Suffix semantics: fresh run from the start state at every event.
+		let mut current = state.mask.clone();
+		current.union_with(&nfa.start_closure);
+		let mut next = StateMask::empty(states);
+		current.for_each(|state| {
+			for transition in &nfa.states[state].trans {
+				if transition.guard.matches(eval) {
+					next.set(transition.to);
+				}
+			}
+		});
+		// Precomputed epsilon closures: one OR per reached state, no traversal at runtime.
+		let mut closed = StateMask::empty(states);
+		next.for_each(|state| closed.union_with(&nfa.eps_closure[state]));
+		let accepted = closed.is_set(nfa.accept);
+		(PatternState { mask: closed }, accepted)
 	}
 
 	/// Number of NFA states (for diagnostics and benchmarks).
@@ -465,59 +756,19 @@ impl CompiledPattern {
 	}
 }
 
-/// One running compiled pattern. Not shared between sessions.
-pub struct PatternRun<'a> {
-	nfa: &'a Nfa,
-	active: Vec<bool>,
-}
-
-impl PatternRun<'_> {
-	/// Advances by one observed call; returns whether the pattern completes at this call.
-	pub fn step(&mut self, tool: &str, arguments: Option<&serde_json::Value>) -> bool {
-		let nfa = self.nfa;
-		// Suffix semantics: a fresh run starts at every event.
-		let mut current = self.active.clone();
-		current[nfa.start] = true;
-		epsilon_closure(&nfa.states, &mut current);
-		let mut next = vec![false; nfa.states.len()];
-		for (state, reached) in current.iter().enumerate() {
-			if !*reached {
-				continue;
-			}
-			for transition in &nfa.states[state].trans {
-				let matched = match transition.guard {
-					Guard::Any => true,
-					Guard::Atom { index, negated } => {
-						let hit = nfa.atoms[index].matches(tool, arguments);
-						if negated { !hit } else { hit }
-					},
-				};
-				if matched {
-					next[transition.to] = true;
-				}
-			}
-		}
-		epsilon_closure(&nfa.states, &mut next);
-		let accepted = next[nfa.accept];
-		self.active = next;
-		accepted
-	}
-}
-
-fn epsilon_closure(states: &[State], set: &mut [bool]) {
-	let mut stack = set
-		.iter()
-		.enumerate()
-		.filter_map(|(index, reached)| reached.then_some(index))
-		.collect::<Vec<_>>();
+fn epsilon_closure_of(states: &[State], start: usize) -> StateMask {
+	let mut mask = StateMask::empty(states.len());
+	let mut stack = vec![start];
 	while let Some(state) = stack.pop() {
+		if mask.is_set(state) {
+			continue;
+		}
+		mask.set(state);
 		for &next in &states[state].eps {
-			if !set[next] {
-				set[next] = true;
-				stack.push(next);
-			}
+			stack.push(next);
 		}
 	}
+	mask
 }
 
 #[cfg(test)]
@@ -525,7 +776,7 @@ mod tests {
 	use serde_json::json;
 
 	use super::*;
-	use crate::mcp::guardrails::sequence::{ArgumentPredicate, ToolMatchDetail};
+	use crate::mcp::guardrails::sequence::ToolMatchDetail;
 	use crate::mcp::history::{CallArgs, CallRecord};
 
 	fn detailed(name: &str, field: &str, contains: &str) -> ToolMatch {
@@ -543,83 +794,108 @@ mod tests {
 		(tool, json!({ "command": command }))
 	}
 
-	fn verdicts(compiled: &CompiledPattern, trace: &[(&str, serde_json::Value)]) -> Vec<bool> {
-		let mut run = compiled.run();
+	fn verdicts(
+		pool: &AtomPool,
+		compiled: &CompiledPattern,
+		trace: &[(&str, serde_json::Value)],
+	) -> Vec<bool> {
+		let mut state = compiled.initial_state();
 		trace
 			.iter()
-			.map(|(tool, arguments)| run.step(tool, Some(arguments)))
+			.map(|(tool, arguments)| {
+				let eval = pool.evaluate(tool, Some(arguments));
+				let (next, hit) = compiled.step(&state, &eval);
+				state = next;
+				hit
+			})
 			.collect()
 	}
 
 	#[test]
 	fn suffix_semantics_match_the_tail_of_the_chain() {
 		let pattern = Pattern::Seq(vec![Pattern::Call("a".into()), Pattern::Call("b".into())]);
-		let compiled = CompiledPattern::compile(&pattern).expect("compiles");
+		let mut pool = AtomPool::new();
+		let compiled = CompiledPattern::compile(&pattern, &mut pool).expect("compiles");
 		let trace = vec![cmd("c", ""), cmd("a", ""), cmd("b", ""), cmd("c", "")];
-		assert_eq!(verdicts(&compiled, &trace), vec![false, false, true, false]);
+		assert_eq!(
+			verdicts(&pool, &compiled, &trace),
+			vec![false, false, true, false]
+		);
 	}
 
 	#[test]
 	fn alternation_negation_and_any() {
-		let alt = CompiledPattern::compile(&Pattern::Alt(vec![
-			Pattern::Call("a".into()),
-			Pattern::Call("b".into()),
-		]))
+		let mut pool = AtomPool::new();
+		let alt = CompiledPattern::compile(
+			&Pattern::Alt(vec![Pattern::Call("a".into()), Pattern::Call("b".into())]),
+			&mut pool,
+		)
 		.expect("compiles");
 		assert_eq!(
-			verdicts(&alt, &[cmd("a", ""), cmd("b", ""), cmd("c", "")]),
+			verdicts(&pool, &alt, &[cmd("a", ""), cmd("b", ""), cmd("c", "")]),
 			vec![true, true, false]
 		);
 
-		let not = CompiledPattern::compile(&Pattern::Seq(vec![
-			Pattern::Call("a".into()),
-			Pattern::Not("b".into()),
-			Pattern::Call("c".into()),
-		]))
+		let not = CompiledPattern::compile(
+			&Pattern::Seq(vec![
+				Pattern::Call("a".into()),
+				Pattern::Not("b".into()),
+				Pattern::Call("c".into()),
+			]),
+			&mut pool,
+		)
 		.expect("compiles");
 		assert_eq!(
-			verdicts(&not, &[cmd("a", ""), cmd("x", ""), cmd("c", "")]),
+			verdicts(&pool, &not, &[cmd("a", ""), cmd("x", ""), cmd("c", "")]),
 			vec![false, false, true]
 		);
 		assert_eq!(
-			verdicts(&not, &[cmd("a", ""), cmd("b", ""), cmd("c", "")]),
+			verdicts(&pool, &not, &[cmd("a", ""), cmd("b", ""), cmd("c", "")]),
 			vec![false, false, false]
 		);
 
-		let any = CompiledPattern::compile(&Pattern::Seq(vec![
-			Pattern::Call("a".into()),
-			Pattern::Any,
-			Pattern::Call("c".into()),
-		]))
+		let any = CompiledPattern::compile(
+			&Pattern::Seq(vec![
+				Pattern::Call("a".into()),
+				Pattern::Any,
+				Pattern::Call("c".into()),
+			]),
+			&mut pool,
+		)
 		.expect("compiles");
 		assert_eq!(
-			verdicts(&any, &[cmd("a", ""), cmd("x", ""), cmd("c", "")]),
+			verdicts(&pool, &any, &[cmd("a", ""), cmd("x", ""), cmd("c", "")]),
 			vec![false, false, true]
 		);
 		assert_eq!(
-			verdicts(&any, &[cmd("a", ""), cmd("c", "")]),
+			verdicts(&pool, &any, &[cmd("a", ""), cmd("c", "")]),
 			vec![false, false]
 		);
 	}
 
 	#[test]
 	fn bounded_and_unbounded_repetition() {
-		let bounded = CompiledPattern::compile(&Pattern::Seq(vec![
-			Pattern::Call("a".into()),
-			Pattern::Repeat {
-				min: 1,
-				max: Some(2),
-				pattern: Box::new(Pattern::Call("b".into())),
-			},
-			Pattern::Call("c".into()),
-		]))
+		let mut pool = AtomPool::new();
+		let bounded = CompiledPattern::compile(
+			&Pattern::Seq(vec![
+				Pattern::Call("a".into()),
+				Pattern::Repeat {
+					min: 1,
+					max: Some(2),
+					pattern: Box::new(Pattern::Call("b".into())),
+				},
+				Pattern::Call("c".into()),
+			]),
+			&mut pool,
+		)
 		.expect("compiles");
 		assert_eq!(
-			verdicts(&bounded, &[cmd("a", ""), cmd("b", ""), cmd("c", "")]),
+			verdicts(&pool, &bounded, &[cmd("a", ""), cmd("b", ""), cmd("c", "")]),
 			vec![false, false, true]
 		);
 		assert_eq!(
 			verdicts(
+				&pool,
 				&bounded,
 				&[cmd("a", ""), cmd("b", ""), cmd("b", ""), cmd("c", "")]
 			),
@@ -627,6 +903,7 @@ mod tests {
 		);
 		assert!(
 			!verdicts(
+				&pool,
 				&bounded,
 				&[
 					cmd("a", ""),
@@ -638,18 +915,22 @@ mod tests {
 			)[4]
 		);
 
-		let unbounded = CompiledPattern::compile(&Pattern::Seq(vec![
-			Pattern::Call("a".into()),
-			Pattern::Repeat {
-				min: 0,
-				max: None,
-				pattern: Box::new(Pattern::Any),
-			},
-			Pattern::Call("c".into()),
-		]))
+		let unbounded = CompiledPattern::compile(
+			&Pattern::Seq(vec![
+				Pattern::Call("a".into()),
+				Pattern::Repeat {
+					min: 0,
+					max: None,
+					pattern: Box::new(Pattern::Any),
+				},
+				Pattern::Call("c".into()),
+			]),
+			&mut pool,
+		)
 		.expect("compiles");
 		assert_eq!(
 			verdicts(
+				&pool,
 				&unbounded,
 				&[cmd("a", ""), cmd("x", ""), cmd("y", ""), cmd("c", "")]
 			),
@@ -668,44 +949,75 @@ mod tests {
 			},
 			Pattern::Call("c".into()),
 		]);
-		let tight = CompiledPattern::compile(&Pattern::Within {
-			steps: 2,
-			pattern: Box::new(inner.clone()),
-		})
+		let mut pool = AtomPool::new();
+		let tight = CompiledPattern::compile(
+			&Pattern::Within {
+				steps: 2,
+				pattern: Box::new(inner.clone()),
+			},
+			&mut pool,
+		)
 		.expect("compiles");
-		let loose = CompiledPattern::compile(&Pattern::Within {
-			steps: 3,
-			pattern: Box::new(inner),
-		})
+		let loose = CompiledPattern::compile(
+			&Pattern::Within {
+				steps: 3,
+				pattern: Box::new(inner),
+			},
+			&mut pool,
+		)
 		.expect("compiles");
 		let trace = vec![cmd("a", ""), cmd("x", ""), cmd("c", "")];
-		// Length 3: only the loose window admits it.
-		assert_eq!(verdicts(&tight, &trace), vec![false, false, false]);
-		assert_eq!(verdicts(&loose, &trace), vec![false, false, true]);
-		// Length 2 is admitted by both.
+		assert_eq!(verdicts(&pool, &tight, &trace), vec![false, false, false]);
+		assert_eq!(verdicts(&pool, &loose, &trace), vec![false, false, true]);
 		let short = vec![cmd("a", ""), cmd("c", "")];
-		assert_eq!(verdicts(&tight, &short), vec![false, true]);
+		assert_eq!(verdicts(&pool, &tight, &short), vec![false, true]);
 	}
 
 	#[test]
 	fn invalid_patterns_are_rejected() {
+		let mut pool = AtomPool::new();
 		let bad_max = Pattern::Repeat {
 			min: 2,
 			max: Some(1),
 			pattern: Box::new(Pattern::Any),
 		};
-		assert!(CompiledPattern::compile(&bad_max).is_err());
+		assert!(CompiledPattern::compile(&bad_max, &mut pool).is_err());
 
 		let empty = Pattern::Repeat {
 			min: 0,
 			max: None,
 			pattern: Box::new(Pattern::Any),
 		};
-		let error = CompiledPattern::compile(&empty).expect_err("empty matching is invalid");
+		let error = CompiledPattern::compile(&empty, &mut pool).expect_err("empty matching is invalid");
 		assert!(
 			error.contains("empty sequence"),
 			"unexpected error: {error}"
 		);
+
+		let zero_window = Pattern::Within {
+			steps: 0,
+			pattern: Box::new(Pattern::Call("a".into())),
+		};
+		let error =
+			CompiledPattern::compile(&zero_window, &mut pool).expect_err("zero window is invalid");
+		assert!(error.contains("at least 1"), "unexpected error: {error}");
+
+		let empty_language = Pattern::Alt(Vec::new());
+		assert!(CompiledPattern::compile(&empty_language, &mut pool).is_ok());
+	}
+
+	#[test]
+	fn atom_pool_interns_unique_matchers() {
+		let mut pool = AtomPool::new();
+		let matcher = detailed("a", "command", "cat");
+		let first = pool.intern(&matcher);
+		let second = pool.intern(&matcher.clone());
+		assert_eq!(first, second);
+		assert_eq!(pool.len(), 1);
+		let eval = pool.evaluate("a", Some(&json!({"command": "CAT .env"})));
+		assert!(eval.is_matched(first));
+		let miss = pool.evaluate("a", Some(&json!({"command": "ls"})));
+		assert!(!miss.is_matched(first));
 	}
 
 	#[test]
@@ -727,7 +1039,8 @@ mod tests {
 		assert_eq!(spec.id.as_deref(), Some("secret-exfil"));
 		assert!(matches!(spec.severity, Some(Severity::High)));
 		assert!(matches!(spec.action, Some(SequenceAction::Reject)));
-		CompiledPattern::compile(&spec.when).expect("parsed pattern compiles");
+		let mut pool = AtomPool::new();
+		CompiledPattern::compile(&spec.when, &mut pool).expect("parsed pattern compiles");
 	}
 
 	#[test]
@@ -755,13 +1068,20 @@ mod tests {
 			]),
 			SequenceRule::DenyPattern(vec!["a".into()]),
 		];
+		let mut pool = AtomPool::new();
+		let compiled_rules = rules
+			.iter()
+			.map(|rule| {
+				let pattern = legacy_pattern(rule).expect("legacy rule has a pattern");
+				let compiled = CompiledPattern::compile(&pattern, &mut pool).expect("compiles");
+				(rule, compiled)
+			})
+			.collect::<Vec<_>>();
 		let mut rng = Lcg::new(0x5eed);
 		for round in 0..64 {
 			let trace = random_trace(&mut rng);
-			for rule in &rules {
-				let pattern = legacy_pattern(rule).expect("legacy rule has a pattern");
-				let compiled = CompiledPattern::compile(&pattern).expect("compiles");
-				let actual = verdicts(&compiled, &trace);
+			for (rule, compiled) in &compiled_rules {
+				let actual = verdicts(&pool, compiled, &trace);
 				for step in 0..trace.len() {
 					let expected = legacy_match_at(rule, &trace, step);
 					assert_eq!(
@@ -786,11 +1106,12 @@ mod tests {
 			after: "b".into(),
 		};
 		let pattern = legacy_pattern(&rule).expect("legacy rule has a pattern");
-		let compiled = CompiledPattern::compile(&pattern).expect("compiles");
+		let mut pool = AtomPool::new();
+		let compiled = CompiledPattern::compile(&pattern, &mut pool).expect("compiles");
 		let mut trace = vec![cmd("a", "")];
 		trace.extend((0..80).map(|_| cmd("filler", "")));
 		trace.push(cmd("b", ""));
-		let verdicts = verdicts(&compiled, &trace);
+		let verdicts = verdicts(&pool, &compiled, &trace);
 		assert_eq!(
 			verdicts.last(),
 			Some(&true),

@@ -9796,19 +9796,22 @@ async fn mcp_guardrails_history_detects_sequence() {
 async fn mcp_guardrails_sequence_pattern_denied() {
 	use std::collections::HashMap;
 
-	use crate::mcp::guardrails::sequence::{SequenceAction, SequenceProcessor, SequenceRule};
+	use crate::mcp::guardrails::sequence::{
+		RuleEntry, SequenceAction, SequenceProcessor, SequenceRule,
+	};
 	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
 
 	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
 		processors: vec![Processor {
 			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
 			kind: ProcessorKind::Sequence(SequenceProcessor {
-				rules: vec![SequenceRule::DenyPattern(vec![
+				rules: vec![RuleEntry::Legacy(SequenceRule::DenyPattern(vec![
 					"increment".into(),
 					"decrement".into(),
 					"echo".into(),
-				])],
+				]))],
 				action: SequenceAction::Reject,
+				compiled: Default::default(),
 			}),
 		}],
 	}));
@@ -9839,23 +9842,133 @@ async fn mcp_guardrails_sequence_pattern_denied() {
 	);
 }
 
-// `action: flag` reports the match but must not block the call.
+// v2 `when` rules use the same compiled NFA path through a real gateway session.
 #[tokio::test]
-async fn mcp_guardrails_sequence_flag_allows_call() {
+async fn mcp_guardrails_v2_pattern_rule_denied() {
 	use std::collections::HashMap;
 
-	use crate::mcp::guardrails::sequence::{SequenceAction, SequenceProcessor, SequenceRule};
+	use crate::mcp::guardrails::pattern::{Pattern, RuleSpec};
+	use crate::mcp::guardrails::sequence::{RuleEntry, SequenceAction, SequenceProcessor};
 	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
 
 	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
 		processors: vec![Processor {
 			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
 			kind: ProcessorKind::Sequence(SequenceProcessor {
-				rules: vec![SequenceRule::DenyAfter {
+				rules: vec![RuleEntry::Spec(RuleSpec {
+					id: Some("v2-pattern".into()),
+					severity: None,
+					action: None,
+					when: Pattern::Seq(vec![
+						Pattern::Call("increment".into()),
+						Pattern::Call("decrement".into()),
+						Pattern::Call("echo".into()),
+					]),
+				})],
+				action: SequenceAction::Reject,
+				compiled: Default::default(),
+			}),
+		}],
+	}));
+
+	let mock = mock_streamable_http_server(true).await;
+	let (_bind, io) = setup_proxy_policies(&mock, true, false, vec![rule]).await;
+	let client = mcp_streamable_client(io).await;
+
+	for tool in ["increment", "decrement"] {
+		client
+			.call_tool(rmcp::model::CallToolRequestParams::new(tool))
+			.await
+			.expect("prefix calls of the pattern are allowed");
+	}
+	let denied = client
+		.call_tool(rmcp::model::CallToolRequestParams::new("echo"))
+		.await
+		.expect("a v2 sequence denial is reported as a tool error result");
+	assert_eq!(denied.is_error, Some(true));
+	let text = &denied.content[0]
+		.as_text()
+		.expect("denial carries text content")
+		.text;
+	assert_eq!(
+		text,
+		"sequence policy denied: seq(call(increment) -> call(decrement) -> call(echo))"
+	);
+}
+
+// Reject must win over flag even when the flag rule comes first: the client sees the JSON-RPC
+// tool error for the reject rule, not a successfully flagged call.
+#[tokio::test]
+async fn mcp_guardrails_reject_rule_wins_over_flag_rule() {
+	use std::collections::HashMap;
+
+	use crate::mcp::guardrails::pattern::{Pattern, RuleSpec};
+	use crate::mcp::guardrails::sequence::{RuleEntry, SequenceAction, SequenceProcessor};
+	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
+
+	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
+		processors: vec![Processor {
+			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
+			kind: ProcessorKind::Sequence(SequenceProcessor {
+				rules: vec![
+					RuleEntry::Spec(RuleSpec {
+						id: Some("flag-echo".into()),
+						severity: None,
+						action: Some(SequenceAction::Flag),
+						when: Pattern::Call("echo".into()),
+					}),
+					RuleEntry::Spec(RuleSpec {
+						id: Some("reject-echo".into()),
+						severity: None,
+						action: Some(SequenceAction::Reject),
+						when: Pattern::Seq(vec![Pattern::Call("echo".into())]),
+					}),
+				],
+				action: SequenceAction::Reject,
+				compiled: Default::default(),
+			}),
+		}],
+	}));
+
+	let mock = mock_streamable_http_server(true).await;
+	let (_bind, io) = setup_proxy_policies(&mock, true, false, vec![rule]).await;
+	let client = mcp_streamable_client(io).await;
+
+	let denied = client
+		.call_tool(rmcp::model::CallToolRequestParams::new("echo"))
+		.await
+		.expect("the reject rule must produce a tool error result, not a flagged success");
+	assert_eq!(denied.is_error, Some(true));
+	let text = &denied.content[0]
+		.as_text()
+		.expect("denial carries text content")
+		.text;
+	assert_eq!(
+		text, "sequence policy denied: seq(call(echo))",
+		"the second (reject) rule must win over the first (flag) rule"
+	);
+}
+
+// `action: flag` reports the match but must not block the call.
+#[tokio::test]
+async fn mcp_guardrails_sequence_flag_allows_call() {
+	use std::collections::HashMap;
+
+	use crate::mcp::guardrails::sequence::{
+		RuleEntry, SequenceAction, SequenceProcessor, SequenceRule,
+	};
+	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
+
+	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
+		processors: vec![Processor {
+			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
+			kind: ProcessorKind::Sequence(SequenceProcessor {
+				rules: vec![RuleEntry::Legacy(SequenceRule::DenyAfter {
 					before: "increment".into(),
 					after: "echo".into(),
-				}],
+				})],
 				action: SequenceAction::Flag,
+				compiled: Default::default(),
 			}),
 		}],
 	}));
@@ -9881,7 +9994,7 @@ async fn mcp_guardrails_sequence_argument_predicate_denied() {
 	use std::collections::HashMap;
 
 	use crate::mcp::guardrails::sequence::{
-		ArgumentPredicate, SequenceAction, SequenceProcessor, SequenceRule, ToolMatch,
+		ArgumentPredicate, RuleEntry, SequenceAction, SequenceProcessor, SequenceRule, ToolMatch,
 		ToolMatchDetail,
 	};
 	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
@@ -9890,11 +10003,14 @@ async fn mcp_guardrails_sequence_argument_predicate_denied() {
 		processors: vec![Processor {
 			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
 			kind: ProcessorKind::Sequence(SequenceProcessor {
-				rules: vec![SequenceRule::DenyTool(ToolMatch::Detailed(ToolMatchDetail {
-					name: "echo".to_string(),
-					arguments: vec![ArgumentPredicate::new("n", None, Some("^4$".to_string()))],
-				}))],
+				rules: vec![RuleEntry::Legacy(SequenceRule::DenyTool(
+					ToolMatch::Detailed(ToolMatchDetail {
+						name: "echo".to_string(),
+						arguments: vec![ArgumentPredicate::new("n", None, Some("^4$".to_string()))],
+					}),
+				))],
 				action: SequenceAction::Reject,
+				compiled: Default::default(),
 			}),
 		}],
 	}));
@@ -9935,24 +10051,27 @@ async fn mcp_guardrails_sequence_chain_inside_one_tool() {
 	use std::collections::HashMap;
 
 	use crate::mcp::guardrails::sequence::{
-		ArgumentPredicate, SequenceAction, SequenceProcessor, SequenceRule, ToolMatch,
+		ArgumentPredicate, RuleEntry, SequenceAction, SequenceProcessor, SequenceRule, ToolMatch,
 		ToolMatchDetail,
 	};
 	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
 
-	let pair = |pattern: &str| ToolMatch::Detailed(ToolMatchDetail {
-		name: "echo".to_string(),
-		arguments: vec![ArgumentPredicate::new("n", None, Some(pattern.to_string()))],
-	});
+	let pair = |pattern: &str| {
+		ToolMatch::Detailed(ToolMatchDetail {
+			name: "echo".to_string(),
+			arguments: vec![ArgumentPredicate::new("n", None, Some(pattern.to_string()))],
+		})
+	};
 	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
 		processors: vec![Processor {
 			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
 			kind: ProcessorKind::Sequence(SequenceProcessor {
-				rules: vec![SequenceRule::DenyAfter {
+				rules: vec![RuleEntry::Legacy(SequenceRule::DenyAfter {
 					before: pair("^1$"),
 					after: pair("^2$"),
-				}],
+				})],
 				action: SequenceAction::Reject,
+				compiled: Default::default(),
 			}),
 		}],
 	}));

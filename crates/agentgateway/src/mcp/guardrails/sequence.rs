@@ -73,7 +73,9 @@
 
 use std::sync::Arc;
 
+use agent_core::prelude::Strng;
 use once_cell::sync::OnceCell;
+use parking_lot::Mutex;
 use regex::Regex;
 use rmcp::model::ErrorData;
 use serde_json::json;
@@ -81,7 +83,10 @@ use serde_json::json;
 use crate::mcp::MCPInfo;
 use crate::mcp::guardrails::McpGuardrailsDynamicMetadata;
 use crate::mcp::guardrails::client::PERMISSION_DENIED;
-use crate::mcp::history::{CallArgs, CallHistorySnapshot, CallRecord};
+use crate::mcp::guardrails::pattern::{
+	AtomEval, AtomPool, CompiledPattern, PatternState, RuleSpec, legacy_pattern,
+};
+use crate::mcp::history::{CallArgs, CallRecord, McpSessionScope};
 use crate::mcp::upstream::IncomingRequestContext;
 use crate::{apply, schema, schema_enum};
 
@@ -89,13 +94,17 @@ use crate::{apply, schema, schema_enum};
 #[apply(schema!)]
 #[derive(Default)]
 pub struct SequenceProcessor {
-	/// Rules are tried in order; the first match decides. An empty list is rejected at
-	/// config-load time by `load_warnings`.
+	/// Rules are tried in order. A matching `reject` rule always wins over a matching
+	/// `flag` rule; among rules of the same action the first one in order wins.
 	#[serde(default)]
-	pub rules: Vec<SequenceRule>,
+	pub rules: Vec<RuleEntry>,
 	/// What to do on a match. Defaults to `reject`.
 	#[serde(default)]
 	pub action: SequenceAction,
+	/// Compiled rules, built lazily on first use. Not part of the configuration.
+	#[serde(skip)]
+	#[cfg_attr(feature = "schema", schemars(skip))]
+	pub(crate) compiled: Arc<OnceCell<Arc<CompiledPolicy>>>,
 }
 
 /// One sequence rule. Externally tagged, so the YAML is `denyTool: name`,
@@ -121,6 +130,241 @@ pub enum SequenceAction {
 	Reject,
 	/// Record the match in `mcpGuardrails.anomaly` and allow the call.
 	Flag,
+}
+
+/// One entry of `SequenceProcessor::rules`: either a v1 rule or a v2 pattern rule.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+#[serde(untagged)]
+pub enum RuleEntry {
+	/// v2 rule: `{id?, severity?, action?, when: ...}`.
+	Spec(RuleSpec),
+	/// v1 rule: `denyTool`, `denyAfter` or `denyPattern`.
+	Legacy(SequenceRule),
+}
+
+impl RuleEntry {
+	/// Human-readable form used in rejection messages, flag metadata and logs.
+	pub fn describe(&self) -> String {
+		match self {
+			RuleEntry::Spec(spec) => spec.when.describe(),
+			RuleEntry::Legacy(rule) => rule.describe(),
+		}
+	}
+
+	/// Every tool matcher in this rule, for config validation.
+	pub fn tool_matches(&self) -> Vec<&ToolMatch> {
+		match self {
+			RuleEntry::Spec(spec) => spec.when.tool_matches(),
+			RuleEntry::Legacy(rule) => rule.tool_matches(),
+		}
+	}
+}
+
+impl From<SequenceRule> for RuleEntry {
+	fn from(rule: SequenceRule) -> Self {
+		RuleEntry::Legacy(rule)
+	}
+}
+
+impl From<RuleSpec> for RuleEntry {
+	fn from(spec: RuleSpec) -> Self {
+		RuleEntry::Spec(spec)
+	}
+}
+
+/// Stable fingerprint of a sequence policy: rule contents plus the processor default action.
+pub type PolicyFingerprint = u64;
+
+/// One rule with its compiled automaton and resolved action.
+#[derive(Debug)]
+pub struct CompiledRule {
+	pub id: String,
+	pub action: SequenceAction,
+	pub description: String,
+	pub pattern: CompiledPattern,
+}
+
+/// Result of evaluating all rules of a policy in one slot.
+#[derive(Debug)]
+pub struct PolicyStep {
+	/// Next state of every rule; never applied unless the whole request commits.
+	pub next_states: Vec<PatternState>,
+	/// Index of the first `reject` rule that fired; takes priority over any flag.
+	pub reject: Option<usize>,
+	/// Index of the first `flag` rule that fired, when no reject rule did.
+	pub flag: Option<usize>,
+}
+
+/// Compiled sequence policy shared by all sessions through an `Arc`.
+#[derive(Debug)]
+pub struct CompiledPolicy {
+	pub fingerprint: PolicyFingerprint,
+	pub atoms: AtomPool,
+	pub rules: Vec<CompiledRule>,
+	pub warnings: Vec<String>,
+}
+
+impl CompiledPolicy {
+	/// Compiles every rule into the shared atom pool. Rules with an invalid pattern are skipped
+	/// with a warning, matching v1 behavior where an unusable predicate never matches.
+	pub fn compile(entries: &[RuleEntry], default_action: SequenceAction) -> Self {
+		let fingerprint = policy_fingerprint(entries, default_action);
+		let mut atoms = AtomPool::new();
+		let mut rules = Vec::new();
+		let mut warnings = Vec::new();
+		for (index, entry) in entries.iter().enumerate() {
+			let (id, action, description, pattern) = match entry {
+				RuleEntry::Legacy(rule) => {
+					let Some(pattern) = legacy_pattern(rule) else {
+						warnings.push(format!(
+							"mcpGuardrails: sequence rule rule_{index} has no v2 pattern; skipped"
+						));
+						continue;
+					};
+					(
+						format!("rule_{index}"),
+						default_action,
+						rule.describe(),
+						pattern,
+					)
+				},
+				RuleEntry::Spec(spec) => (
+					spec.id.clone().unwrap_or_else(|| format!("rule_{index}")),
+					spec.action.unwrap_or(default_action),
+					spec.when.describe(),
+					spec.when.clone(),
+				),
+			};
+			match CompiledPattern::compile(&pattern, &mut atoms) {
+				Ok(pattern) => rules.push(CompiledRule {
+					id,
+					action,
+					description,
+					pattern,
+				}),
+				Err(error) => warnings.push(format!(
+					"mcpGuardrails: sequence rule {id} skipped: {error}"
+				)),
+			}
+		}
+		Self {
+			fingerprint,
+			atoms,
+			rules,
+			warnings,
+		}
+	}
+
+	/// Initial state of every rule.
+	pub fn initial_states(&self) -> Vec<PatternState> {
+		self
+			.rules
+			.iter()
+			.map(|rule| rule.pattern.initial_state())
+			.collect()
+	}
+
+	/// Evaluates every rule from the given states. `reject` has strict priority over `flag`.
+	pub fn evaluate(&self, states: &[PatternState], eval: &AtomEval) -> PolicyStep {
+		let mut next_states = Vec::with_capacity(self.rules.len());
+		let mut reject = None;
+		let mut flag = None;
+		for (index, rule) in self.rules.iter().enumerate() {
+			let (next, fired) = match states.get(index) {
+				Some(state) => rule.pattern.step(state, eval),
+				None => rule.pattern.step(&rule.pattern.initial_state(), eval),
+			};
+			next_states.push(next);
+			if fired {
+				match rule.action {
+					SequenceAction::Reject => {
+						if reject.is_none() {
+							reject = Some(index);
+						}
+					},
+					SequenceAction::Flag => {
+						if flag.is_none() {
+							flag = Some(index);
+						}
+					},
+				}
+			}
+		}
+		PolicyStep {
+			next_states,
+			reject,
+			flag,
+		}
+	}
+}
+
+fn policy_fingerprint(entries: &[RuleEntry], default_action: SequenceAction) -> u64 {
+	let bytes = serde_json::to_vec(&(entries, default_action)).unwrap_or_default();
+	let mut hash = 0xcbf29ce484222325u64;
+	for byte in bytes {
+		hash ^= u64::from(byte);
+		hash = hash.wrapping_mul(0x100000001b3);
+	}
+	hash
+}
+
+/// Phase-1 result for one sequence processor: the commit to re-evaluate later.
+#[derive(Clone)]
+pub struct PendingSequenceCommit {
+	pub policy: Arc<CompiledPolicy>,
+	pub eval: AtomEval,
+	pub tool: Strng,
+	pub expected_revision: u64,
+}
+
+/// Request-scoped collection of pending commits from all sequence processors.
+#[derive(Clone, Default)]
+pub struct PendingSequenceCommits {
+	commits: Arc<Mutex<Vec<PendingSequenceCommit>>>,
+}
+
+impl PendingSequenceCommits {
+	pub fn push(&self, commit: PendingSequenceCommit) {
+		self.commits.lock().push(commit);
+	}
+
+	pub fn take(&self) -> Vec<PendingSequenceCommit> {
+		std::mem::take(&mut *self.commits.lock())
+	}
+}
+
+/// A flag match with the chain step at which it happened.
+#[derive(Debug, Clone)]
+pub struct SequenceFlag {
+	pub rule_id: String,
+	pub description: String,
+	pub step: usize,
+	pub history_length: usize,
+}
+
+/// A rejection returned by the store at either phase.
+#[derive(Debug, Clone)]
+pub struct SequenceReject {
+	pub rule_id: String,
+	pub description: String,
+	pub raced: bool,
+}
+
+/// Result of Phase 1 (`evaluate_sequence`).
+pub enum SequenceEvaluation {
+	Pending {
+		commit: PendingSequenceCommit,
+		flag: Option<SequenceFlag>,
+	},
+	Rejected(SequenceReject),
+}
+
+/// Result of a successful Phase 2 commit.
+#[derive(Debug, Clone, Default)]
+pub struct SequenceCommit {
+	/// Final flags of this call, used to overwrite the tentative Phase-1 metadata.
+	pub flags: Vec<SequenceFlag>,
 }
 
 /// A tool name, optionally constrained by predicates over the call's arguments.
@@ -235,11 +479,7 @@ impl ArgumentPredicate {
 	/// Builds a predicate from its configuration.
 	///
 	/// The compiled regex is filled on first use, so callers never pass it.
-	pub fn new(
-		field: impl Into<String>,
-		contains: Option<String>,
-		regex: Option<String>,
-	) -> Self {
+	pub fn new(field: impl Into<String>, contains: Option<String>, regex: Option<String>) -> Self {
 		Self {
 			field: field.into(),
 			contains,
@@ -356,6 +596,14 @@ impl SequenceRule {
 }
 
 impl SequenceProcessor {
+	/// Compiled policy, built once and shared by every session.
+	pub(crate) fn compiled(&self) -> Arc<CompiledPolicy> {
+		self
+			.compiled
+			.get_or_init(|| Arc::new(CompiledPolicy::compile(&self.rules, self.action)))
+			.clone()
+	}
+
 	/// Config-load warnings for rules that can never match.
 	pub fn warnings(&self) -> Vec<String> {
 		let mut out = Vec::new();
@@ -379,6 +627,7 @@ impl SequenceProcessor {
 				}
 			}
 		}
+		out.extend(self.compiled().warnings.iter().cloned());
 		out
 	}
 }
@@ -412,14 +661,12 @@ fn chain_ends_with(
 	true
 }
 
-/// Evaluates the rules for this call.
+/// Evaluates the rules for this call (Phase 1 of the two-phase session commit).
 ///
-/// Returns `Some(error)` when the call must be rejected, `None` when it may proceed
-/// (including the `flag` case, which records metadata on `req_ctx` internally).
-///
-/// The check is skipped when the request carries no tool information or no history
-/// snapshot: a request that bypassed the MCP router has no recorded chain, and guessing
-/// one would silently change policy semantics.
+/// A `reject` is returned immediately and no session state changes. For a pass or flag the
+/// pending commit is stored in request extensions and is committed only after all authorization
+/// policies allow the call. A tentative flag is published for CEL now and corrected at commit
+/// time. The check is skipped when the request carries no tool information or no session scope.
 pub fn check(
 	processor: &SequenceProcessor,
 	method: &str,
@@ -452,60 +699,86 @@ pub fn check(
 		return None;
 	};
 	let tool = tool.as_str();
-	let Some(history) = req_ctx
-		.extensions()
-		.get::<Arc<CallHistorySnapshot>>()
-		.cloned()
-	else {
+	let Some(scope) = req_ctx.extensions().get::<Arc<McpSessionScope>>().cloned() else {
 		tracing::debug!(
 			tool,
-			"mcpGuardrails: sequence rules skipped, no call history on this request"
+			"mcpGuardrails: sequence rules skipped, no session scope on this request"
 		);
 		return None;
 	};
 
-	let matched = processor
-		.rules
-		.iter()
-		.find(|rule| rule.matches(tool, arguments, &history.entries));
-	let Some(rule) = matched else {
+	let policy = processor.compiled();
+	if policy.rules.is_empty() {
 		return None;
-	};
-	let step = history.entries.len() + 1;
-	match processor.action {
-		SequenceAction::Reject => Some(ErrorData::new(
-			PERMISSION_DENIED,
-			format!("sequence policy denied: {}", rule.describe()),
-			None,
-		)),
-		SequenceAction::Flag => {
-			tracing::warn!(
-				tool,
-				rule = %rule.describe(),
-				step,
-				"mcpGuardrails: sequence rule flagged a call"
-			);
-			let payload = json!({
-				"rule": rule.describe(),
-				"tool": tool,
-				"step": step,
-				"historyLength": step - 1,
-			});
-			record_flag(req_ctx, payload);
+	}
+	let eval = policy.atoms.evaluate(tool, arguments);
+	let tool_name: Strng = tool.to_string().into();
+	match scope
+		.store
+		.evaluate_sequence(&scope.key, policy, eval, tool_name)
+	{
+		SequenceEvaluation::Rejected(reject) => Some(reject_error_data(&reject.description)),
+		SequenceEvaluation::Pending { commit, flag } => {
+			if let Some(flag) = &flag {
+				tracing::warn!(
+					tool,
+					rule = %flag.description,
+					step = flag.step,
+					"mcpGuardrails: sequence rule flagged a call"
+				);
+				publish_anomaly(req_ctx, Some(flag_payload(flag, tool)));
+				req_ctx.extensions_mut().insert(SequenceTentativeAnomaly);
+			}
+			let pending = req_ctx
+				.extensions()
+				.get::<PendingSequenceCommits>()
+				.cloned()
+				.unwrap_or_default();
+			pending.push(commit);
+			req_ctx.extensions_mut().insert(pending);
 			None
 		},
 	}
 }
 
-/// Publishes a flag through `mcpGuardrails.anomaly`, the same channel remote processors
-/// use for their metadata, so access-log CEL and downstream filters can see it.
-fn record_flag(req_ctx: &mut IncomingRequestContext, payload: serde_json::Value) {
+/// Builds the JSON-RPC permission error used by both the Phase-1 check and the Phase-2 commit.
+pub(crate) fn reject_error_data(description: &str) -> ErrorData {
+	ErrorData::new(
+		PERMISSION_DENIED,
+		format!("sequence policy denied: {description}"),
+		None,
+	)
+}
+
+/// Builds the `mcpGuardrails.anomaly` payload for a committed or tentative flag match.
+pub(crate) fn flag_payload(flag: &SequenceFlag, tool: &str) -> serde_json::Value {
+	json!({
+		"rule": flag.description,
+		"tool": tool,
+		"step": flag.step,
+		"historyLength": flag.history_length,
+	})
+}
+
+/// Sets (`Some`) or clears (`None`) `mcpGuardrails.anomaly` in the CEL metadata and the
+/// access-log snapshot, the same channel remote processors use for their metadata.
+pub(crate) fn publish_anomaly(
+	req_ctx: &mut IncomingRequestContext,
+	payload: Option<serde_json::Value>,
+) {
 	let mut metadata = req_ctx
 		.extensions()
 		.get::<McpGuardrailsDynamicMetadata>()
 		.cloned()
 		.unwrap_or_default();
-	metadata.0.insert("anomaly".to_string(), payload);
+	match payload {
+		Some(payload) => {
+			metadata.0.insert("anomaly".to_string(), payload);
+		},
+		None => {
+			metadata.0.remove("anomaly");
+		},
+	}
 	// The access-log snapshot is taken before guardrails run, so update the log copy too.
 	if let Some(log) = req_ctx
 		.extensions()
@@ -516,10 +789,28 @@ fn record_flag(req_ctx: &mut IncomingRequestContext, payload: serde_json::Value)
 	req_ctx.extensions_mut().insert(metadata);
 }
 
+/// Marker recording that Phase 1 published a tentative sequence flag, so Phase 2 knows it may
+/// need to overwrite or clear that entry without touching anomalies set by other processors.
+#[derive(Clone)]
+struct SequenceTentativeAnomaly;
+
+pub(crate) fn had_tentative_anomaly(req_ctx: &IncomingRequestContext) -> bool {
+	req_ctx
+		.extensions()
+		.get::<SequenceTentativeAnomaly>()
+		.is_some()
+}
+
+pub(crate) fn clear_tentative_anomaly(req_ctx: &mut IncomingRequestContext) {
+	req_ctx
+		.extensions_mut()
+		.remove::<SequenceTentativeAnomaly>();
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::mcp::history::CallRecord;
+	use crate::mcp::history::{CallRecord, HistoryKey, McpHistoryStore};
 
 	fn record(tool: &str) -> CallRecord {
 		CallRecord::new("mcp", tool)
@@ -647,8 +938,16 @@ mod tests {
 				..Default::default()
 			}],
 		}));
-		assert!(rule.matches("shell.exec", Some(&args(json!({"command": "rm -rf /data"}))), &[]));
-		assert!(!rule.matches("shell.exec", Some(&args(json!({"command": "rm data.txt"}))), &[]));
+		assert!(rule.matches(
+			"shell.exec",
+			Some(&args(json!({"command": "rm -rf /data"}))),
+			&[]
+		));
+		assert!(!rule.matches(
+			"shell.exec",
+			Some(&args(json!({"command": "rm data.txt"}))),
+			&[]
+		));
 	}
 
 	#[test]
@@ -662,7 +961,11 @@ mod tests {
 				..Default::default()
 			}],
 		}));
-		assert!(!rule.matches("shell.exec", Some(&args(json!({"command": "anything"}))), &[]));
+		assert!(!rule.matches(
+			"shell.exec",
+			Some(&args(json!({"command": "anything"}))),
+			&[]
+		));
 		// No matcher means no constraint suffix in the rendered rule.
 		assert_eq!(rule.describe(), "denyTool(shell.exec)");
 	}
@@ -685,26 +988,31 @@ mod tests {
 	fn warnings_report_unusable_predicates() {
 		let processor = SequenceProcessor {
 			rules: vec![
-				SequenceRule::DenyTool(ToolMatch::Detailed(ToolMatchDetail {
-					name: "shell.exec".into(),
-					arguments: vec![ArgumentPredicate {
-						field: "command".into(),
-						contains: None,
-						regex: None,
-						..Default::default()
-					}],
-				})),
-				SequenceRule::DenyTool(ToolMatch::Detailed(ToolMatchDetail {
-					name: "fs.read".into(),
-					arguments: vec![ArgumentPredicate {
-						field: "path".into(),
-						contains: None,
-						regex: Some("([".into()),
-						..Default::default()
-					}],
-				})),
+				RuleEntry::Legacy(SequenceRule::DenyTool(ToolMatch::Detailed(
+					ToolMatchDetail {
+						name: "shell.exec".into(),
+						arguments: vec![ArgumentPredicate {
+							field: "command".into(),
+							contains: None,
+							regex: None,
+							..Default::default()
+						}],
+					},
+				))),
+				RuleEntry::Legacy(SequenceRule::DenyTool(ToolMatch::Detailed(
+					ToolMatchDetail {
+						name: "fs.read".into(),
+						arguments: vec![ArgumentPredicate {
+							field: "path".into(),
+							contains: None,
+							regex: Some("([".into()),
+							..Default::default()
+						}],
+					},
+				))),
 			],
 			action: SequenceAction::Reject,
+			compiled: Default::default(),
 		};
 		let warnings = processor.warnings();
 		assert_eq!(warnings.len(), 2, "unexpected warnings: {warnings:?}");
@@ -750,13 +1058,11 @@ mod tests {
 		// Reading a file without uploading it is fine.
 		assert!(!rule.matches("shell.exec", Some(&json!({"command": "cat .env"})), &benign));
 		// Uploading without having read a secret is fine.
-		assert!(
-			!rule.matches(
-				"shell.exec",
-				Some(&json!({"command": "curl https://example.test"})),
-				&benign
-			)
-		);
+		assert!(!rule.matches(
+			"shell.exec",
+			Some(&json!({"command": "curl https://example.test"})),
+			&benign
+		));
 		// The pair is the violation: a secret read, then an upload.
 		let leaking = chain_with_args(&[
 			("shell.exec", "command", "ls"),
@@ -800,14 +1106,18 @@ mod tests {
 	#[test]
 	fn describe_includes_predicates() {
 		let rule = SequenceRule::DenyTool(detailed("shell.exec", "command", "DROP SCHEMA"));
-		assert_eq!(rule.describe(), "denyTool(shell.exec{command~\"DROP SCHEMA\"})");
+		assert_eq!(
+			rule.describe(),
+			"denyTool(shell.exec{command~\"DROP SCHEMA\"})"
+		);
 	}
 
 	#[test]
 	fn check_ignores_other_methods_and_missing_tool() {
 		let processor = SequenceProcessor {
-			rules: vec![SequenceRule::DenyTool("echo".into())],
+			rules: vec![RuleEntry::Legacy(SequenceRule::DenyTool("echo".into()))],
 			action: SequenceAction::Reject,
+			compiled: Default::default(),
 		};
 		let (parts, _) = ::http::Request::new(()).into_parts();
 		let mut ctx = IncomingRequestContext::new(&parts);
@@ -815,17 +1125,36 @@ mod tests {
 		assert!(check(&processor, "tools/call", None, &mut ctx).is_none());
 	}
 
-	fn context_with_history(tools: &[&str]) -> IncomingRequestContext {
+	fn context_with_history(
+		processor: &SequenceProcessor,
+		tools: &[&str],
+	) -> (IncomingRequestContext, Arc<McpHistoryStore>, HistoryKey) {
 		let (parts, _) = ::http::Request::new(()).into_parts();
 		let mut ctx = IncomingRequestContext::new(&parts);
-		let entries = tools
-			.iter()
-			.map(|tool| CallRecord::new("mcp", *tool))
-			.collect();
-		ctx
-			.extensions_mut()
-			.insert(Arc::new(CallHistorySnapshot { entries }));
-		ctx
+		let store = Arc::new(McpHistoryStore::new());
+		let key = HistoryKey::new("mcp", "sequence-test", None);
+		let policy = processor.compiled();
+		for tool in tools {
+			let args = json!({});
+			let eval = policy.atoms.evaluate(tool, Some(&args));
+			let tool_name: Strng = (*tool).to_string().into();
+			match store.evaluate_sequence(&key, policy.clone(), eval, tool_name) {
+				SequenceEvaluation::Pending { commit, .. } => {
+					let record = CallRecord::new("mcp", *tool);
+					store
+						.commit_sequence(&key, vec![commit], record)
+						.expect("test setup call must be allowed");
+				},
+				SequenceEvaluation::Rejected(reject) => {
+					panic!("test setup rule rejected {tool}: {}", reject.description)
+				},
+			}
+		}
+		ctx.extensions_mut().insert(Arc::new(McpSessionScope {
+			store: store.clone(),
+			key: key.clone(),
+		}));
+		(ctx, store, key)
 	}
 
 	fn call_params(tool: &str, arguments: serde_json::Value) -> serde_json::Value {
@@ -835,14 +1164,15 @@ mod tests {
 	#[test]
 	fn check_denies_the_call_that_completes_a_pattern() {
 		let processor = SequenceProcessor {
-			rules: vec![SequenceRule::DenyPattern(vec![
+			rules: vec![RuleEntry::Legacy(SequenceRule::DenyPattern(vec![
 				"increment".into(),
 				"decrement".into(),
 				"echo".into(),
-			])],
+			]))],
 			action: SequenceAction::Reject,
+			compiled: Default::default(),
 		};
-		let mut ctx = context_with_history(&["increment", "decrement"]);
+		let (mut ctx, _store, _key) = context_with_history(&processor, &["increment", "decrement"]);
 		let params = call_params("echo", json!({}));
 		let error = check(&processor, "tools/call", Some(&params), &mut ctx)
 			.expect("the completing call must be denied");
@@ -857,17 +1187,24 @@ mod tests {
 	#[test]
 	fn check_uses_the_arguments_of_the_current_call() {
 		let processor = SequenceProcessor {
-			rules: vec![SequenceRule::DenyTool(detailed("shell.exec", "command", "DROP SCHEMA"))],
+			rules: vec![RuleEntry::Legacy(SequenceRule::DenyTool(detailed(
+				"shell.exec",
+				"command",
+				"DROP SCHEMA",
+			)))],
 			action: SequenceAction::Reject,
+			compiled: Default::default(),
 		};
-		let mut ctx = context_with_history(&[]);
+		let (mut ctx, _store, _key) = context_with_history(&processor, &[]);
 		let allowed = call_params("shell.exec", json!({"command": "ls"}));
 		assert!(check(&processor, "tools/call", Some(&allowed), &mut ctx).is_none());
 		let denied = call_params("shell.exec", json!({"command": "DROP SCHEMA public"}));
 		let error = check(&processor, "tools/call", Some(&denied), &mut ctx)
 			.expect("the destructive command must be denied");
 		assert!(
-			error.message.contains("denyTool(shell.exec{command~\"DROP SCHEMA\"})"),
+			error
+				.message
+				.contains("denyTool(shell.exec{command~\"DROP SCHEMA\"})"),
 			"unexpected message: {error:?}"
 		);
 	}
@@ -875,13 +1212,14 @@ mod tests {
 	#[test]
 	fn flag_records_metadata_and_allows_the_call() {
 		let processor = SequenceProcessor {
-			rules: vec![SequenceRule::DenyAfter {
+			rules: vec![RuleEntry::Legacy(SequenceRule::DenyAfter {
 				before: "increment".into(),
 				after: "echo".into(),
-			}],
+			})],
 			action: SequenceAction::Flag,
+			compiled: Default::default(),
 		};
-		let mut ctx = context_with_history(&["increment"]);
+		let (mut ctx, _store, _key) = context_with_history(&processor, &["increment"]);
 		let params = call_params("echo", json!({}));
 		assert!(check(&processor, "tools/call", Some(&params), &mut ctx).is_none());
 		let metadata = ctx
@@ -890,5 +1228,28 @@ mod tests {
 			.expect("flag metadata is recorded");
 		let anomaly = metadata.0.get("anomaly").expect("anomaly entry");
 		assert_eq!(anomaly["rule"], "denyAfter(increment -> echo)");
+	}
+
+	#[test]
+	fn processor_parses_legacy_and_v2_rule_entries() {
+		let processor: SequenceProcessor = serde_json::from_value(json!({
+			"action": "reject",
+			"rules": [
+				{"denyTool": "legacy_tool"},
+				{"id": "v2_reject", "action": "reject", "when": {"seq": [
+					{"call": "a"}, {"call": "b"}
+				]}},
+				{"when": {"call": "c"}}
+			]
+		}))
+		.expect("both rule formats parse");
+		let policy = processor.compiled();
+		assert_eq!(policy.rules.len(), 3);
+		assert_eq!(policy.rules[0].id, "rule_0");
+		assert_eq!(policy.rules[0].description, "denyTool(legacy_tool)");
+		assert_eq!(policy.rules[1].id, "v2_reject");
+		assert_eq!(policy.rules[1].description, "seq(call(a) -> call(b))");
+		assert_eq!(policy.rules[2].id, "rule_2");
+		assert!(matches!(policy.rules[2].action, SequenceAction::Reject));
 	}
 }

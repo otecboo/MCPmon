@@ -263,7 +263,32 @@
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -913,7 +938,32 @@
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -1151,7 +1201,32 @@
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -1351,7 +1426,32 @@
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -1934,7 +2034,32 @@
 |`policies[].policy.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`policies[].policy.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`policies[].policy.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`policies[].policy.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`policies[].policy.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`policies[].policy.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`policies[].policy.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`policies[].policy.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`policies[].policy.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -2584,7 +2709,32 @@
 |`backends[].ai.policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`backends[].ai.policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -2822,7 +2972,32 @@
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -3020,7 +3195,32 @@
 |`backends[].policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`backends[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`backends[].policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`backends[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -3182,7 +3382,32 @@
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -3832,7 +4057,32 @@
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -4070,7 +4320,32 @@
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -4270,7 +4545,32 @@
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -4921,7 +5221,32 @@
 |`routes[].policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`routes[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`routes[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`routes[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`routes[].policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`routes[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`routes[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`routes[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -5571,7 +5896,32 @@
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -5809,7 +6159,32 @@
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -6009,7 +6384,32 @@
 |`routes[].backends[].policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`routes[].backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
@@ -6748,7 +7148,32 @@
 |`mcp.policies.mcpGuardrails.processors[].transform`|string|Returns a replacement body (`mcp.params` on requests or `mcp.result` on responses).<br>Use `merge` to preserve fields you do not wish to mutate; `null` leaves the body unchanged.|
 |`mcp.policies.mcpGuardrails.processors[].condition`|string|Condition gating the action; absent means always.|
 |`mcp.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `expression`.|
-|`mcp.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order; the first match decides. An empty list is rejected at<br>config-load time by `load_warnings`.|
+|`mcp.policies.mcpGuardrails.processors[].rules`|[]object|Rules are tried in order. A matching `reject` rule always wins over a matching<br>`flag` rule; among rules of the same action the first one in order wins.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].id`|string|Stable identifier used in logs and metrics; generated from the index when absent.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].severity`|enum|Optional severity, for downstream triage.<br>Possible values: `low`, `medium`, `high`, `critical`.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].action`|enum|Optional per-rule action; defaults to the processor action when absent.<br>Possible values: `reject`, `flag`.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when`|object|The pattern; the rule fires when the observed chain has a suffix that matches it.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.call`|string|Match a single call (tool name plus optional argument predicates).<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.call.name`|string|Tool name in the target's own namespace.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.call.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.call.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.not`|string|Match any single call that does not satisfy the inner tool matcher.<br>A tool name, optionally constrained by predicates over the call's arguments.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.not.name`|string|Tool name in the target's own namespace.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.not.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.not.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.seq`|array|Match the inner patterns consecutively.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.alt`|array|Match one of the inner patterns.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.repeat`|object|Repeat the inner pattern `min..=max` times; `max` absent means unbounded.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.repeat.min`|integer|Minimum number of repetitions (default 0).|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.repeat.max`|integer|Maximum number of repetitions; absent means unbounded.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.repeat.pattern`|any|Repeated pattern.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.within`|object|Match the inner pattern using at most `steps` calls.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.within.steps`|integer|Maximum number of calls in the matched suffix; must be at least 1.|
+|`mcp.policies.mcpGuardrails.processors[].rules[].when.within.pattern`|any|Bounded pattern.|
 |`mcp.policies.mcpGuardrails.processors[].rules[].denyTool`|string|The agent may never call this tool.<br>A tool name, optionally constrained by predicates over the call's arguments.|
 |`mcp.policies.mcpGuardrails.processors[].rules[].denyTool.name`|string|Tool name in the target's own namespace.|
 |`mcp.policies.mcpGuardrails.processors[].rules[].denyTool.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|

@@ -37,7 +37,7 @@
 //! `mcp.params`), and a call is recorded only after it is authorized, so rejected
 //! attempts never become part of the chain.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -46,6 +46,11 @@ use parking_lot::Mutex;
 use rmcp::model::RequestMetaObject;
 use rmcp::transport::common::http_header::HEADER_SESSION_ID;
 
+use crate::mcp::guardrails::pattern::{AtomEval, PatternState};
+use crate::mcp::guardrails::sequence::{
+	CompiledPolicy, PendingSequenceCommit, PolicyFingerprint, SequenceCommit, SequenceEvaluation,
+	SequenceFlag, SequenceReject,
+};
 use crate::mcp::upstream::IncomingRequestContext;
 use crate::types::agent::ResourceName;
 use crate::{apply, schema};
@@ -230,6 +235,13 @@ impl HistoryKey {
 	}
 }
 
+/// Request-scoped handle to the session bucket used by the sequence monitor.
+#[derive(Debug, Clone)]
+pub struct McpSessionScope {
+	pub store: Arc<McpHistoryStore>,
+	pub key: HistoryKey,
+}
+
 /// Resolves the history bucket for a `tools/call` request.
 ///
 /// `meta` is the call's JSON-RPC `_meta`, which carries the optional conversation id;
@@ -309,12 +321,32 @@ pub struct McpHistoryStore {
 struct Inner {
 	buckets: HashMap<HistoryKey, Bucket>,
 	writes: u64,
+	rejected_attempts: HashMap<String, u64>,
+	phase2_race_rejects: u64,
 }
 
 #[derive(Debug)]
 struct Bucket {
 	entries: VecDeque<CallRecord>,
 	last_seen: Instant,
+	/// Hard-policy monitors keyed by hard-policy fingerprint. Soft profiles (step 3) must be
+	/// keyed by their own fingerprint so a hard-rule reload does not reset accumulated soft state.
+	monitors: HashMap<PolicyFingerprint, MonitorState>,
+}
+
+/// Per-policy state of the sequence monitor inside one session bucket.
+#[derive(Debug, Clone)]
+struct MonitorState {
+	hard: Vec<PatternState>,
+	revision: u64,
+}
+
+fn new_bucket(max_entries: usize) -> Bucket {
+	Bucket {
+		entries: VecDeque::with_capacity(max_entries.min(8)),
+		last_seen: Instant::now(),
+		monitors: HashMap::new(),
+	}
 }
 
 impl Default for McpHistoryStore {
@@ -362,12 +394,244 @@ impl McpHistoryStore {
 			evict_oldest(&mut inner.buckets, self.max_sessions.saturating_sub(1));
 		}
 		let max_entries = self.max_entries;
-		let bucket = inner.buckets.entry(key).or_insert_with(|| Bucket {
-			entries: VecDeque::with_capacity(max_entries.min(8)),
-			last_seen: Instant::now(),
-		});
+		let bucket = inner
+			.buckets
+			.entry(key)
+			.or_insert_with(|| new_bucket(max_entries));
 		push_bounded(&mut bucket.entries, record, max_entries);
 		bucket.last_seen = Instant::now();
+	}
+
+	/// Phase 1: evaluates the policy for one call without mutating any monitor state or history.
+	///
+	/// Returns a pending commit for a pass/flag, or a rejection after counting it under the rule
+	/// id. The tentative flag's step is relative to the state read under this lock.
+	pub fn evaluate_sequence(
+		&self,
+		key: &HistoryKey,
+		policy: Arc<CompiledPolicy>,
+		eval: AtomEval,
+		tool: Strng,
+	) -> SequenceEvaluation {
+		enum Outcome {
+			Pending {
+				revision: u64,
+				entries_len: usize,
+				flag: Option<usize>,
+			},
+			Rejected {
+				index: usize,
+			},
+		}
+
+		let mut inner = self.inner.lock();
+		let outcome = match inner.buckets.get_mut(key) {
+			Some(bucket) => {
+				bucket.last_seen = Instant::now();
+				let entries_len = bucket.entries.len();
+				if let Some(monitor) = bucket.monitors.get(&policy.fingerprint) {
+					let step = policy.evaluate(&monitor.hard, &eval);
+					if let Some(index) = step.reject {
+						Outcome::Rejected { index }
+					} else {
+						Outcome::Pending {
+							revision: monitor.revision,
+							entries_len,
+							flag: step.flag,
+						}
+					}
+				} else {
+					let initial = policy.initial_states();
+					let step = policy.evaluate(&initial, &eval);
+					if let Some(index) = step.reject {
+						Outcome::Rejected { index }
+					} else {
+						Outcome::Pending {
+							revision: 0,
+							entries_len,
+							flag: step.flag,
+						}
+					}
+				}
+			},
+			None => {
+				let initial = policy.initial_states();
+				let step = policy.evaluate(&initial, &eval);
+				if let Some(index) = step.reject {
+					Outcome::Rejected { index }
+				} else {
+					Outcome::Pending {
+						revision: 0,
+						entries_len: 0,
+						flag: step.flag,
+					}
+				}
+			},
+		};
+		match outcome {
+			Outcome::Rejected { index } => {
+				let rule = &policy.rules[index];
+				*inner.rejected_attempts.entry(rule.id.clone()).or_insert(0) += 1;
+				SequenceEvaluation::Rejected(SequenceReject {
+					rule_id: rule.id.clone(),
+					description: rule.description.clone(),
+					raced: false,
+				})
+			},
+			Outcome::Pending {
+				revision,
+				entries_len,
+				flag,
+			} => {
+				let flag = flag.map(|index| {
+					let rule = &policy.rules[index];
+					SequenceFlag {
+						rule_id: rule.id.clone(),
+						description: rule.description.clone(),
+						step: entries_len + 1,
+						history_length: entries_len,
+					}
+				});
+				SequenceEvaluation::Pending {
+					commit: PendingSequenceCommit {
+						policy,
+						eval,
+						tool,
+						expected_revision: revision,
+					},
+					flag,
+				}
+			},
+		}
+	}
+
+	/// Phase 2: always re-evaluates every pending policy against the current monitor state under
+	/// one lock, then commits all monitor states and the history record if no rule rejects.
+	///
+	/// A missing bucket (TTL/LRU eviction) or a missing policy monitor starts from initial state,
+	/// which is the intended "new session/policy" semantics.
+	pub fn commit_sequence(
+		&self,
+		key: &HistoryKey,
+		pending: Vec<PendingSequenceCommit>,
+		record: CallRecord,
+	) -> Result<SequenceCommit, SequenceReject> {
+		struct Plan {
+			updates: Vec<(PolicyFingerprint, u64, Vec<PatternState>)>,
+			flags: Vec<SequenceFlag>,
+			reject: Option<SequenceReject>,
+		}
+
+		let mut inner = self.inner.lock();
+		inner.writes = inner.writes.wrapping_add(1);
+		if inner.writes % PRUNE_INTERVAL_WRITES == 0 {
+			prune_expired(&mut inner.buckets, self.ttl);
+		}
+
+		let plan = {
+			let current = inner.buckets.get(key);
+			let entries_len = current.map(|bucket| bucket.entries.len()).unwrap_or(0);
+			let mut seen = HashSet::new();
+			let mut updates = Vec::new();
+			let mut flags = Vec::new();
+			let mut reject = None;
+			for commit in pending {
+				if !seen.insert(commit.policy.fingerprint) {
+					continue;
+				}
+				let (step, revision) =
+					match current.and_then(|bucket| bucket.monitors.get(&commit.policy.fingerprint)) {
+						Some(monitor) => (
+							commit.policy.evaluate(&monitor.hard, &commit.eval),
+							monitor.revision,
+						),
+						None => {
+							let initial = commit.policy.initial_states();
+							(commit.policy.evaluate(&initial, &commit.eval), 0)
+						},
+					};
+				let raced = revision != commit.expected_revision;
+				if let Some(index) = step.reject {
+					let rule = &commit.policy.rules[index];
+					reject = Some(SequenceReject {
+						rule_id: rule.id.clone(),
+						description: rule.description.clone(),
+						raced,
+					});
+					break;
+				}
+				if let Some(index) = step.flag {
+					let rule = &commit.policy.rules[index];
+					flags.push(SequenceFlag {
+						rule_id: rule.id.clone(),
+						description: rule.description.clone(),
+						step: entries_len + 1,
+						history_length: entries_len,
+					});
+				}
+				updates.push((commit.policy.fingerprint, revision + 1, step.next_states));
+			}
+			Plan {
+				updates,
+				flags,
+				reject,
+			}
+		};
+
+		if let Some(reject) = plan.reject {
+			*inner
+				.rejected_attempts
+				.entry(reject.rule_id.clone())
+				.or_insert(0) += 1;
+			if reject.raced {
+				inner.phase2_race_rejects = inner.phase2_race_rejects.wrapping_add(1);
+			}
+			return Err(reject);
+		}
+
+		if !inner.buckets.contains_key(key) && inner.buckets.len() >= self.max_sessions {
+			evict_oldest(&mut inner.buckets, self.max_sessions.saturating_sub(1));
+		}
+		let max_entries = self.max_entries;
+		let bucket = inner
+			.buckets
+			.entry(key.clone())
+			.or_insert_with(|| new_bucket(max_entries));
+		for (fingerprint, revision, hard) in plan.updates {
+			bucket
+				.monitors
+				.insert(fingerprint, MonitorState { hard, revision });
+		}
+		push_bounded(&mut bucket.entries, record, max_entries);
+		bucket.last_seen = Instant::now();
+		Ok(SequenceCommit { flags: plan.flags })
+	}
+
+	/// Number of rejections attributed to one rule id, across both phases.
+	pub fn rejected_attempts(&self, rule_id: &str) -> u64 {
+		self
+			.inner
+			.lock()
+			.rejected_attempts
+			.get(rule_id)
+			.copied()
+			.unwrap_or(0)
+	}
+
+	/// Number of Phase-2 rejections that happened after the monitor revision moved.
+	pub fn phase2_race_rejects(&self) -> u64 {
+		self.inner.lock().phase2_race_rejects
+	}
+
+	/// Current monitor revision for a policy, if this session has state for it.
+	pub fn monitor_revision(&self, key: &HistoryKey, fingerprint: PolicyFingerprint) -> Option<u64> {
+		self
+			.inner
+			.lock()
+			.buckets
+			.get(key)
+			.and_then(|bucket| bucket.monitors.get(&fingerprint))
+			.map(|monitor| monitor.revision)
 	}
 
 	/// Number of retained buckets. Exposed for diagnostics and tests.
@@ -412,6 +676,8 @@ mod tests {
 	use serde_json::json;
 
 	use super::*;
+	use crate::mcp::guardrails::pattern::{Pattern, RuleSpec};
+	use crate::mcp::guardrails::sequence::{RuleEntry, SequenceAction, SequenceRule};
 
 	fn backend() -> ResourceName {
 		ResourceName {
@@ -556,16 +822,233 @@ mod tests {
 			assert!(field.value.chars().count() <= MAX_ARG_VALUE_CHARS);
 		}
 		let total: usize = args.fields.iter().map(|f| f.value.chars().count()).sum();
-		assert!(total <= MAX_ARG_TOTAL_CHARS, "total {total} exceeds the budget");
+		assert!(
+			total <= MAX_ARG_TOTAL_CHARS,
+			"total {total} exceeds the budget"
+		);
 	}
 
 	#[test]
 	fn a_call_record_carries_its_snapshot() {
 		let arguments = json!({"command": "curl https://example.test"});
-		let record = CallRecord::new("mcp", "shell.exec")
-			.with_args(CallArgs::from_value(Some(&arguments)));
-		assert_eq!(record.args.get("command"), Some("curl https://example.test"));
+		let record =
+			CallRecord::new("mcp", "shell.exec").with_args(CallArgs::from_value(Some(&arguments)));
+		assert_eq!(
+			record.args.get("command"),
+			Some("curl https://example.test")
+		);
 		// A record built without a snapshot stays empty, so old call sites are unaffected.
 		assert!(CallRecord::new("mcp", "shell.exec").args.is_empty());
+	}
+
+	fn legacy_policy(rule: SequenceRule) -> Arc<CompiledPolicy> {
+		Arc::new(CompiledPolicy::compile(
+			&[RuleEntry::Legacy(rule)],
+			SequenceAction::Reject,
+		))
+	}
+
+	fn pending_commit(
+		store: &McpHistoryStore,
+		key: &HistoryKey,
+		policy: &Arc<CompiledPolicy>,
+		tool: &str,
+	) -> PendingSequenceCommit {
+		let eval = policy.atoms.evaluate(tool, None);
+		match store.evaluate_sequence(key, policy.clone(), eval, tool.to_string().into()) {
+			SequenceEvaluation::Pending { commit, .. } => commit,
+			SequenceEvaluation::Rejected(reject) => {
+				panic!("unexpected Phase-1 reject: {}", reject.description)
+			},
+		}
+	}
+
+	#[test]
+	fn phase_two_recomputes_after_a_revision_race_and_rejects() {
+		let store = McpHistoryStore::new();
+		let key = HistoryKey::new("mcp", "race", None);
+		let policy = legacy_policy(SequenceRule::DenyAfter {
+			before: "a".into(),
+			after: "b".into(),
+		});
+
+		// Both requests read revision 0: each is allowed on its own.
+		let pending_a = pending_commit(&store, &key, &policy, "a");
+		let pending_b = pending_commit(&store, &key, &policy, "b");
+		assert_eq!(pending_a.expected_revision, 0);
+		assert_eq!(pending_b.expected_revision, 0);
+
+		// The first commit succeeds and advances the monitor.
+		store
+			.commit_sequence(&key, vec![pending_a], CallRecord::new("mcp", "a"))
+			.expect("first call commits");
+
+		// The second request recomputes from the new state and is rejected, with no history entry.
+		let reject = store
+			.commit_sequence(&key, vec![pending_b], CallRecord::new("mcp", "b"))
+			.expect_err("the forbidden pair must be rejected at commit");
+		assert!(reject.raced);
+		assert_eq!(reject.rule_id, "rule_0");
+		assert_eq!(store.phase2_race_rejects(), 1);
+		assert_eq!(store.rejected_attempts("rule_0"), 1);
+
+		let snapshot = store.snapshot(&key);
+		let tools: Vec<&str> = snapshot
+			.entries
+			.iter()
+			.map(|record| record.tool.as_ref())
+			.collect::<Vec<_>>();
+		assert_eq!(tools, ["a"]);
+		assert_eq!(store.monitor_revision(&key, policy.fingerprint), Some(1));
+	}
+
+	#[test]
+	fn phase_one_reject_and_discarded_pending_leave_session_untouched() {
+		let store = McpHistoryStore::new();
+		let key = HistoryKey::new("mcp", "no-mutation", None);
+
+		let reject_policy = legacy_policy(SequenceRule::DenyTool("b".into()));
+		let eval = reject_policy.atoms.evaluate("b", None);
+		match store.evaluate_sequence(&key, reject_policy.clone(), eval, "b".into()) {
+			SequenceEvaluation::Rejected(reject) => assert_eq!(reject.rule_id, "rule_0"),
+			_ => panic!("the banned tool must be rejected in Phase 1"),
+		}
+		assert!(store.snapshot(&key).is_empty());
+		assert_eq!(
+			store.monitor_revision(&key, reject_policy.fingerprint),
+			None
+		);
+		assert_eq!(store.rejected_attempts("rule_0"), 1);
+
+		// A pending commit dropped because RBAC/CEL denied the request must not create state.
+		let policy = legacy_policy(SequenceRule::DenyAfter {
+			before: "a".into(),
+			after: "b".into(),
+		});
+		let pending = pending_commit(&store, &key, &policy, "a");
+		drop(pending);
+		assert!(store.snapshot(&key).is_empty());
+		assert_eq!(store.monitor_revision(&key, policy.fingerprint), None);
+	}
+
+	#[test]
+	fn reject_has_priority_over_flag_for_v2_rules() {
+		let flag = RuleSpec {
+			id: Some("flag_a".into()),
+			severity: None,
+			action: Some(SequenceAction::Flag),
+			when: Pattern::Call("a".into()),
+		};
+		let reject = RuleSpec {
+			id: Some("reject_a".into()),
+			severity: None,
+			action: Some(SequenceAction::Reject),
+			when: Pattern::Call("a".into()),
+		};
+		let policy = Arc::new(CompiledPolicy::compile(
+			&[RuleEntry::Spec(flag), RuleEntry::Spec(reject)],
+			SequenceAction::Reject,
+		));
+		let eval = policy.atoms.evaluate("a", None);
+		let step = policy.evaluate(&policy.initial_states(), &eval);
+		assert_eq!(step.reject, Some(1));
+		assert_eq!(step.flag, Some(0));
+
+		let store = McpHistoryStore::new();
+		let key = HistoryKey::new("mcp", "priority", None);
+		match store.evaluate_sequence(&key, policy.clone(), eval, "a".into()) {
+			SequenceEvaluation::Rejected(reject) => assert_eq!(reject.rule_id, "reject_a"),
+			_ => panic!("the reject rule must win over the preceding flag rule"),
+		}
+		assert_eq!(store.rejected_attempts("reject_a"), 1);
+		assert_eq!(store.rejected_attempts("flag_a"), 0);
+	}
+
+	#[test]
+	fn flag_is_tentative_until_commit_and_survives_the_commit() {
+		let flag = RuleSpec {
+			id: Some("flag_a".into()),
+			severity: None,
+			action: Some(SequenceAction::Flag),
+			when: Pattern::Call("a".into()),
+		};
+		let policy = Arc::new(CompiledPolicy::compile(
+			&[RuleEntry::Spec(flag)],
+			SequenceAction::Reject,
+		));
+		let store = McpHistoryStore::new();
+		let key = HistoryKey::new("mcp", "flag", None);
+		let eval = policy.atoms.evaluate("a", None);
+		let (commit, flag) = match store.evaluate_sequence(&key, policy.clone(), eval, "a".into()) {
+			SequenceEvaluation::Pending { commit, flag } => (commit, flag),
+			SequenceEvaluation::Rejected(reject) => panic!("unexpected reject: {}", reject.description),
+		};
+		let flag = flag.expect("Phase 1 reports the tentative flag");
+		assert_eq!(flag.rule_id, "flag_a");
+		assert_eq!(flag.step, 1);
+
+		let committed = store
+			.commit_sequence(&key, vec![commit], CallRecord::new("mcp", "a"))
+			.expect("a flag rule commits");
+		assert_eq!(committed.flags.len(), 1);
+		assert_eq!(committed.flags[0].rule_id, "flag_a");
+		assert_eq!(store.monitor_revision(&key, policy.fingerprint), Some(1));
+	}
+
+	#[test]
+	fn policy_fingerprint_changes_with_the_rules() {
+		let first = CompiledPolicy::compile(
+			&[RuleEntry::Legacy(SequenceRule::DenyTool("a".into()))],
+			SequenceAction::Reject,
+		);
+		let second = CompiledPolicy::compile(
+			&[RuleEntry::Legacy(SequenceRule::DenyTool("b".into()))],
+			SequenceAction::Reject,
+		);
+		assert_ne!(first.fingerprint, second.fingerprint);
+	}
+
+	#[test]
+	fn phase_two_recompute_can_clear_a_tentative_flag() {
+		let policy = Arc::new(CompiledPolicy::compile(
+			&[RuleEntry::Legacy(SequenceRule::DenyPattern(vec![
+				"a".into(),
+				"b".into(),
+			]))],
+			SequenceAction::Flag,
+		));
+		let store = McpHistoryStore::new();
+		let key = HistoryKey::new("mcp", "flag-race", None);
+
+		let pending_a = pending_commit(&store, &key, &policy, "a");
+		store
+			.commit_sequence(&key, vec![pending_a], CallRecord::new("mcp", "a"))
+			.expect("a allows");
+
+		// Phase 1 for b sees the completing `a -> b` suffix and tentatively flags.
+		let eval_b = policy.atoms.evaluate("b", None);
+		let (pending_b, tentative) =
+			match store.evaluate_sequence(&key, policy.clone(), eval_b, "b".into()) {
+				SequenceEvaluation::Pending { commit, flag } => (commit, flag),
+				_ => panic!("b must be pending"),
+			};
+		assert!(
+			tentative.is_some(),
+			"Phase 1 should flag the completing call"
+		);
+
+		// A concurrent call commits first and breaks the contiguous suffix.
+		let pending_x = pending_commit(&store, &key, &policy, "x");
+		store
+			.commit_sequence(&key, vec![pending_x], CallRecord::new("mcp", "x"))
+			.expect("x allows");
+
+		let committed = store
+			.commit_sequence(&key, vec![pending_b], CallRecord::new("mcp", "b"))
+			.expect("b is still allowed after recompute");
+		assert!(
+			committed.flags.is_empty(),
+			"the final suffix x,b is benign; the tentative flag must be cleared"
+		);
 	}
 }
