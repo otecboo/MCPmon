@@ -315,6 +315,34 @@
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`binds[].listeners[].routes[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`binds[].listeners[].routes[].policies.authorization`|object|Authorization rules for incoming HTTP requests.|
@@ -990,6 +1018,34 @@
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`binds[].listeners[].routes[].backends[].ai.policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`binds[].listeners[].routes[].backends[].ai.policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -1253,6 +1309,34 @@
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`binds[].listeners[].routes[].backends[].ai.groups[].providers[].policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -1478,6 +1562,34 @@
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`binds[].listeners[].routes[].backends[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`binds[].listeners[].routes[].backends[].policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -2086,6 +2198,34 @@
 |`policies[].policy.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`policies[].policy.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`policies[].policy.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`policies[].policy.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`policies[].policy.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`policies[].policy.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`policies[].policy.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`policies[].policy.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`policies[].policy.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`policies[].policy.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`policies[].policy.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`policies[].policy.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`policies[].policy.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`policies[].policy.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`policies[].policy.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`policies[].policy.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`policies[].policy.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`policies[].policy.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`policies[].policy.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`policies[].policy.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`policies[].policy.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`policies[].policy.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`policies[].policy.authorization`|object|Authorization rules for incoming HTTP requests.|
@@ -2761,6 +2901,34 @@
 |`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].ai.policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`backends[].ai.policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`backends[].ai.policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`backends[].ai.policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -3024,6 +3192,34 @@
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`backends[].ai.groups[].providers[].policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -3247,6 +3443,34 @@
 |`backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`backends[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`backends[].policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`backends[].policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`backends[].policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`backends[].policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`backends[].policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`backends[].policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`backends[].policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`backends[].policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`backends[].policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`backends[].policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`backends[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`backends[].policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -3434,6 +3658,34 @@
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`routeGroups[].routes[].policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routeGroups[].routes[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`routeGroups[].routes[].policies.authorization`|object|Authorization rules for incoming HTTP requests.|
@@ -4109,6 +4361,34 @@
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routeGroups[].routes[].backends[].ai.policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`routeGroups[].routes[].backends[].ai.policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -4372,6 +4652,34 @@
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`routeGroups[].routes[].backends[].ai.groups[].providers[].policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -4597,6 +4905,34 @@
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routeGroups[].routes[].backends[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`routeGroups[].routes[].backends[].policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -5273,6 +5609,34 @@
 |`routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`routes[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`routes[].policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`routes[].policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`routes[].policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`routes[].policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`routes[].policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`routes[].policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`routes[].policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`routes[].policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`routes[].policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`routes[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routes[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`routes[].policies.authorization`|object|Authorization rules for incoming HTTP requests.|
@@ -5948,6 +6312,34 @@
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`routes[].backends[].ai.policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routes[].backends[].ai.policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`routes[].backends[].ai.policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -6211,6 +6603,34 @@
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routes[].backends[].ai.groups[].providers[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`routes[].backends[].ai.groups[].providers[].policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -6436,6 +6856,34 @@
 |`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`routes[].backends[].policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`routes[].backends[].policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`routes[].backends[].policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`routes[].backends[].policies.a2a`|object|Mark this traffic as A2A to enable A2A processing and telemetry.|
@@ -7200,6 +7648,34 @@
 |`mcp.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].contains`|string|Case-insensitive substring the field must contain.|
 |`mcp.policies.mcpGuardrails.processors[].rules[].denyPattern[].arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
 |`mcp.policies.mcpGuardrails.processors[].action`|enum|What to do on a match. Defaults to `reject`.<br>Possible values: `reject`, `flag`.|
+|`mcp.policies.mcpGuardrails.processors[].soft`|object|Optional soft-drift layer: abstraction α, reference profile and threshold.|
+|`mcp.policies.mcpGuardrails.processors[].soft.alphaPath`|string|Path to `alpha.yaml`, resolved relative to the process working directory.|
+|`mcp.policies.mcpGuardrails.processors[].soft.alpha`|object|Inline alpha configuration; mutually exclusive with `alphaPath`.|
+|`mcp.policies.mcpGuardrails.processors[].soft.alpha.defaultSymbol`|string|Symbol returned when no rule matches.|
+|`mcp.policies.mcpGuardrails.processors[].soft.alpha.rules`|[]object|Ordered rules; the first match wins.|
+|`mcp.policies.mcpGuardrails.processors[].soft.alpha.rules[].symbol`|string|Symbol produced for a matching call.|
+|`mcp.policies.mcpGuardrails.processors[].soft.alpha.rules[].match`|string|Tool matcher reused from the hard-rule vocabulary.|
+|`mcp.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.name`|string|Tool name in the target's own namespace.|
+|`mcp.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments`|[]object|Predicates over `arguments`; an empty list behaves like the bare form.|
+|`mcp.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].field`|string|Top-level field of `arguments` to test, e.g. `command` or `path`.|
+|`mcp.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].contains`|string|Case-insensitive substring the field must contain.|
+|`mcp.policies.mcpGuardrails.processors[].soft.alpha.rules[].match.arguments[].regex`|string|Regular expression the field must match (Rust `regex` syntax).|
+|`mcp.policies.mcpGuardrails.processors[].soft.profilePath`|string|Path to `soft.json`, resolved relative to the process working directory.|
+|`mcp.policies.mcpGuardrails.processors[].soft.profile`|object|Inline soft profile; mutually exclusive with `profilePath`.|
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.version`|integer||
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.alphaHash`|string||
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.alphabet`|[]string||
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.numStates`|integer||
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.initialState`|integer||
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.acceptingStates`|[]integer||
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.transitions`|[]object||
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.transitions[].from`|integer||
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.transitions[].symbol`|integer||
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.transitions[].to`|integer||
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.metadata`|any|Trainer provenance; deliberately excluded from `profileHash`.|
+|`mcp.policies.mcpGuardrails.processors[].soft.profile.profileHash`|string||
+|`mcp.policies.mcpGuardrails.processors[].soft.threshold`|integer|Drift threshold θ. Distance above θ is a drift.|
+|`mcp.policies.mcpGuardrails.processors[].soft.action`|enum|`flag` (default) or `reject` when the distance exceeds θ.<br>Possible values: `reject`, `flag`.|
 |`mcp.policies.mcpGuardrails.processors[].kind`|enum|Possible values: `sequence`.|
 |`mcp.policies.mcpGuardrails.processors[].methods`|object|Allowlist: only methods listed here run through this processor, at the<br>configured phase. Keys may be exact (`tools/call`), prefix (`tools/*`),<br>or suffix (`*/list`) wildcards, or `*` for all methods. Methods matching<br>no key bypass this processor; see [`phase::resolve`] for match precedence.|
 |`mcp.policies.authorization`|object|Authorization rules for incoming HTTP requests.|

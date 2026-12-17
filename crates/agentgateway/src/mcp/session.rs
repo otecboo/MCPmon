@@ -689,6 +689,7 @@ impl Session {
 								.map(|pending| pending.take())
 								.unwrap_or_default();
 							let tentative_anomaly = mcp::guardrails::sequence::had_tentative_anomaly(&ctx);
+							let tentative_soft = mcp::guardrails::sequence::had_tentative_soft_drift(&ctx);
 							let record = mcp::history::CallRecord::new(&*service_name, tool).with_args(
 								mcp::history::CallArgs::from_map(ctr.params.arguments.as_ref()),
 							);
@@ -702,12 +703,24 @@ impl Session {
 										mcp::guardrails::sequence::publish_anomaly(&mut ctx, payload);
 									}
 									mcp::guardrails::sequence::clear_tentative_anomaly(&mut ctx);
+									let soft_payload = commit
+										.soft_drift
+										.as_ref()
+										.map(mcp::guardrails::sequence::soft_drift_payload);
+									if soft_payload.is_some() || tentative_soft {
+										mcp::guardrails::sequence::publish_soft_drift(&mut ctx, soft_payload);
+									}
+									mcp::guardrails::sequence::clear_tentative_soft_drift(&mut ctx);
 								},
 								Err(reject) => {
 									if tentative_anomaly {
 										mcp::guardrails::sequence::publish_anomaly(&mut ctx, None);
 									}
 									mcp::guardrails::sequence::clear_tentative_anomaly(&mut ctx);
+									if tentative_soft {
+										mcp::guardrails::sequence::publish_soft_drift(&mut ctx, None);
+									}
+									mcp::guardrails::sequence::clear_tentative_soft_drift(&mut ctx);
 									let rej = mcp::guardrails::sequence::reject_error_data(&reject.description);
 									return Err(UpstreamError::McpGuardrails {
 										rej,

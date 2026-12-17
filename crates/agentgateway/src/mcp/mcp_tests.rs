@@ -9812,6 +9812,7 @@ async fn mcp_guardrails_sequence_pattern_denied() {
 				]))],
 				action: SequenceAction::Reject,
 				compiled: Default::default(),
+				soft: None,
 			}),
 		}],
 	}));
@@ -9842,6 +9843,74 @@ async fn mcp_guardrails_sequence_pattern_denied() {
 	);
 }
 
+// A soft-only sequence processor can reject an unknown abstract symbol end to end.
+#[tokio::test]
+async fn mcp_guardrails_soft_reject_blocks_unknown_symbol() {
+	use std::collections::HashMap;
+
+	use crate::mcp::guardrails::sequence::{SequenceAction, SequenceProcessor};
+	use crate::mcp::guardrails::soft::{
+		AlphaConfig, SoftConfig, SoftProfile, alpha_hash_hex, profile_hash_hex,
+	};
+	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
+
+	let alpha = AlphaConfig {
+		default_symbol: "unknown".into(),
+		rules: vec![],
+	};
+	let alpha_hash = alpha_hash_hex(&alpha).expect("alpha hash");
+	let mut profile = SoftProfile {
+		version: 1,
+		alpha_hash,
+		alphabet: vec!["known".into()],
+		num_states: 1,
+		initial_state: 0,
+		accepting_states: vec![0],
+		transitions: vec![],
+		metadata: serde_json::json!({}),
+		profile_hash: String::new(),
+	};
+	profile.profile_hash = profile_hash_hex(&profile).expect("profile hash");
+	let soft = SoftConfig {
+		alpha_path: None,
+		alpha: Some(alpha),
+		profile_path: None,
+		profile: Some(profile),
+		threshold: 0,
+		action: SequenceAction::Reject,
+	};
+
+	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
+		processors: vec![Processor {
+			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
+			kind: ProcessorKind::Sequence(SequenceProcessor {
+				rules: vec![],
+				action: SequenceAction::Reject,
+				soft: Some(soft),
+				compiled: Default::default(),
+			}),
+		}],
+	}));
+
+	let mock = mock_streamable_http_server(true).await;
+	let (_bind, io) = setup_proxy_policies(&mock, true, false, vec![rule]).await;
+	let client = mcp_streamable_client(io).await;
+
+	let denied = client
+		.call_tool(rmcp::model::CallToolRequestParams::new("echo"))
+		.await
+		.expect("a soft rejection is reported as a tool error result");
+	assert_eq!(denied.is_error, Some(true));
+	let text = &denied.content[0]
+		.as_text()
+		.expect("denial carries text content")
+		.text;
+	assert!(
+		text.contains("soft drift score 1 > threshold 0"),
+		"unexpected soft denial: {text}"
+	);
+}
+
 // v2 `when` rules use the same compiled NFA path through a real gateway session.
 #[tokio::test]
 async fn mcp_guardrails_v2_pattern_rule_denied() {
@@ -9867,6 +9936,7 @@ async fn mcp_guardrails_v2_pattern_rule_denied() {
 				})],
 				action: SequenceAction::Reject,
 				compiled: Default::default(),
+				soft: None,
 			}),
 		}],
 	}));
@@ -9894,6 +9964,58 @@ async fn mcp_guardrails_v2_pattern_rule_denied() {
 		text,
 		"sequence policy denied: seq(call(increment) -> call(decrement) -> call(echo))"
 	);
+}
+
+// The monitor state, unlike the 64-entry CEL history snapshot, must remember a prefix beyond
+// 64 calls: this is the regression that motivated the v2 NFA state.
+#[tokio::test]
+async fn mcp_guardrails_sequence_remembers_prefix_past_history_limit() {
+	use std::collections::HashMap;
+
+	use crate::mcp::guardrails::sequence::{
+		RuleEntry, SequenceAction, SequenceProcessor, SequenceRule,
+	};
+	use crate::mcp::guardrails::{McpGuardrails, Phase, Processor, ProcessorKind};
+
+	let rule = BackendTrafficPolicy::McpGuardrails(Arc::new(McpGuardrails {
+		processors: vec![Processor {
+			methods: HashMap::from([("tools/call".to_string(), Phase::Request)]),
+			kind: ProcessorKind::Sequence(SequenceProcessor {
+				rules: vec![RuleEntry::Legacy(SequenceRule::DenyAfter {
+					before: "increment".into(),
+					after: "echo".into(),
+				})],
+				action: SequenceAction::Reject,
+				compiled: Default::default(),
+				soft: None,
+			}),
+		}],
+	}));
+
+	let mock = mock_streamable_http_server(true).await;
+	let (_bind, io) = setup_proxy_policies(&mock, true, false, vec![rule]).await;
+	let client = mcp_streamable_client(io).await;
+
+	client
+		.call_tool(rmcp::model::CallToolRequestParams::new("increment"))
+		.await
+		.expect("preparing call is allowed");
+	for _ in 0..80 {
+		client
+			.call_tool(rmcp::model::CallToolRequestParams::new("decrement"))
+			.await
+			.expect("filler calls are allowed");
+	}
+	let denied = client
+		.call_tool(rmcp::model::CallToolRequestParams::new("echo"))
+		.await
+		.expect("the prefix beyond the history window must still be remembered");
+	assert_eq!(denied.is_error, Some(true));
+	let text = &denied.content[0]
+		.as_text()
+		.expect("denial carries text content")
+		.text;
+	assert_eq!(text, "sequence policy denied: denyAfter(increment -> echo)");
 }
 
 // Reject must win over flag even when the flag rule comes first: the client sees the JSON-RPC
@@ -9926,6 +10048,7 @@ async fn mcp_guardrails_reject_rule_wins_over_flag_rule() {
 				],
 				action: SequenceAction::Reject,
 				compiled: Default::default(),
+				soft: None,
 			}),
 		}],
 	}));
@@ -9969,6 +10092,7 @@ async fn mcp_guardrails_sequence_flag_allows_call() {
 				})],
 				action: SequenceAction::Flag,
 				compiled: Default::default(),
+				soft: None,
 			}),
 		}],
 	}));
@@ -10011,6 +10135,7 @@ async fn mcp_guardrails_sequence_argument_predicate_denied() {
 				))],
 				action: SequenceAction::Reject,
 				compiled: Default::default(),
+				soft: None,
 			}),
 		}],
 	}));
@@ -10072,6 +10197,7 @@ async fn mcp_guardrails_sequence_chain_inside_one_tool() {
 				})],
 				action: SequenceAction::Reject,
 				compiled: Default::default(),
+				soft: None,
 			}),
 		}],
 	}));

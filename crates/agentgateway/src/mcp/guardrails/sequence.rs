@@ -86,6 +86,7 @@ use crate::mcp::guardrails::client::PERMISSION_DENIED;
 use crate::mcp::guardrails::pattern::{
 	AtomEval, AtomPool, CompiledPattern, PatternState, RuleSpec, legacy_pattern,
 };
+use crate::mcp::guardrails::soft::{CompiledSoft, SoftConfig, SoftDrift, SoftEvent};
 use crate::mcp::history::{CallArgs, CallRecord, McpSessionScope};
 use crate::mcp::upstream::IncomingRequestContext;
 use crate::{apply, schema, schema_enum};
@@ -101,6 +102,9 @@ pub struct SequenceProcessor {
 	/// What to do on a match. Defaults to `reject`.
 	#[serde(default)]
 	pub action: SequenceAction,
+	/// Optional soft-drift layer: abstraction α, reference profile and threshold.
+	#[serde(default)]
+	pub soft: Option<SoftConfig>,
 	/// Compiled rules, built lazily on first use. Not part of the configuration.
 	#[serde(skip)]
 	#[cfg_attr(feature = "schema", schemars(skip))]
@@ -203,12 +207,22 @@ pub struct CompiledPolicy {
 	pub atoms: AtomPool,
 	pub rules: Vec<CompiledRule>,
 	pub warnings: Vec<String>,
+	pub soft: Option<CompiledSoft>,
 }
 
 impl CompiledPolicy {
 	/// Compiles every rule into the shared atom pool. Rules with an invalid pattern are skipped
 	/// with a warning, matching v1 behavior where an unusable predicate never matches.
 	pub fn compile(entries: &[RuleEntry], default_action: SequenceAction) -> Self {
+		Self::compile_with_soft(entries, default_action, None)
+	}
+
+	/// Compiles hard rules and, when configured, the soft-drift layer.
+	pub fn compile_with_soft(
+		entries: &[RuleEntry],
+		default_action: SequenceAction,
+		soft: Option<&SoftConfig>,
+	) -> Self {
 		let fingerprint = policy_fingerprint(entries, default_action);
 		let mut atoms = AtomPool::new();
 		let mut rules = Vec::new();
@@ -248,12 +262,31 @@ impl CompiledPolicy {
 				)),
 			}
 		}
+		let soft = match soft {
+			Some(config) => match CompiledSoft::compile(config) {
+				Ok(compiled) => Some(compiled),
+				Err(error) => {
+					warnings.push(format!("mcpGuardrails: soft profile disabled: {error}"));
+					None
+				},
+			},
+			None => None,
+		};
 		Self {
 			fingerprint,
 			atoms,
 			rules,
 			warnings,
+			soft,
 		}
+	}
+
+	/// Classifies a call for the soft layer, when one is configured.
+	pub fn soft_event(&self, tool: &str, arguments: Option<&serde_json::Value>) -> Option<SoftEvent> {
+		self
+			.soft
+			.as_ref()
+			.map(|soft| soft.classify(tool, arguments))
 	}
 
 	/// Initial state of every rule.
@@ -316,6 +349,8 @@ pub struct PendingSequenceCommit {
 	pub eval: AtomEval,
 	pub tool: Strng,
 	pub expected_revision: u64,
+	pub soft_event: Option<SoftEvent>,
+	pub soft_expected_revision: Option<u64>,
 }
 
 /// Request-scoped collection of pending commits from all sequence processors.
@@ -356,6 +391,7 @@ pub enum SequenceEvaluation {
 	Pending {
 		commit: PendingSequenceCommit,
 		flag: Option<SequenceFlag>,
+		soft_drift: Option<SoftDrift>,
 	},
 	Rejected(SequenceReject),
 }
@@ -365,6 +401,8 @@ pub enum SequenceEvaluation {
 pub struct SequenceCommit {
 	/// Final flags of this call, used to overwrite the tentative Phase-1 metadata.
 	pub flags: Vec<SequenceFlag>,
+	/// Final soft-drift report of this call, when one is configured and the score exceeds θ.
+	pub soft_drift: Option<SoftDrift>,
 }
 
 /// A tool name, optionally constrained by predicates over the call's arguments.
@@ -600,7 +638,13 @@ impl SequenceProcessor {
 	pub(crate) fn compiled(&self) -> Arc<CompiledPolicy> {
 		self
 			.compiled
-			.get_or_init(|| Arc::new(CompiledPolicy::compile(&self.rules, self.action)))
+			.get_or_init(|| {
+				Arc::new(CompiledPolicy::compile_with_soft(
+					&self.rules,
+					self.action,
+					self.soft.as_ref(),
+				))
+			})
 			.clone()
 	}
 
@@ -708,17 +752,22 @@ pub fn check(
 	};
 
 	let policy = processor.compiled();
-	if policy.rules.is_empty() {
+	if policy.rules.is_empty() && policy.soft.is_none() {
 		return None;
 	}
 	let eval = policy.atoms.evaluate(tool, arguments);
+	let soft_event = policy.soft_event(tool, arguments);
 	let tool_name: Strng = tool.to_string().into();
 	match scope
 		.store
-		.evaluate_sequence(&scope.key, policy, eval, tool_name)
+		.evaluate_sequence(&scope.key, policy, eval, tool_name, soft_event)
 	{
 		SequenceEvaluation::Rejected(reject) => Some(reject_error_data(&reject.description)),
-		SequenceEvaluation::Pending { commit, flag } => {
+		SequenceEvaluation::Pending {
+			commit,
+			flag,
+			soft_drift,
+		} => {
 			if let Some(flag) = &flag {
 				tracing::warn!(
 					tool,
@@ -728,6 +777,18 @@ pub fn check(
 				);
 				publish_anomaly(req_ctx, Some(flag_payload(flag, tool)));
 				req_ctx.extensions_mut().insert(SequenceTentativeAnomaly);
+			}
+			if let Some(drift) = &soft_drift {
+				tracing::warn!(
+					tool,
+					profile = %drift.profile_hash,
+					score = drift.score,
+					threshold = drift.threshold,
+					unknown_symbol = drift.unknown_symbol,
+					"mcpGuardrails: soft drift flagged a call"
+				);
+				publish_soft_drift(req_ctx, Some(soft_drift_payload(drift)));
+				req_ctx.extensions_mut().insert(SequenceTentativeSoftDrift);
 			}
 			let pending = req_ctx
 				.extensions()
@@ -760,10 +821,37 @@ pub(crate) fn flag_payload(flag: &SequenceFlag, tool: &str) -> serde_json::Value
 	})
 }
 
+/// Builds the `mcpGuardrails.softDrift` payload for a committed or tentative drift report.
+pub(crate) fn soft_drift_payload(drift: &SoftDrift) -> serde_json::Value {
+	json!({
+		"profileHash": drift.profile_hash,
+		"score": drift.score,
+		"threshold": drift.threshold,
+		"symbol": drift.symbol,
+		"unknownSymbol": drift.unknown_symbol,
+	})
+}
+
 /// Sets (`Some`) or clears (`None`) `mcpGuardrails.anomaly` in the CEL metadata and the
 /// access-log snapshot, the same channel remote processors use for their metadata.
 pub(crate) fn publish_anomaly(
 	req_ctx: &mut IncomingRequestContext,
+	payload: Option<serde_json::Value>,
+) {
+	publish_metadata(req_ctx, "anomaly", payload);
+}
+
+/// Sets (`Some`) or clears (`None`) `mcpGuardrails.softDrift`.
+pub(crate) fn publish_soft_drift(
+	req_ctx: &mut IncomingRequestContext,
+	payload: Option<serde_json::Value>,
+) {
+	publish_metadata(req_ctx, "softDrift", payload);
+}
+
+fn publish_metadata(
+	req_ctx: &mut IncomingRequestContext,
+	key: &str,
 	payload: Option<serde_json::Value>,
 ) {
 	let mut metadata = req_ctx
@@ -773,10 +861,10 @@ pub(crate) fn publish_anomaly(
 		.unwrap_or_default();
 	match payload {
 		Some(payload) => {
-			metadata.0.insert("anomaly".to_string(), payload);
+			metadata.0.insert(key.to_string(), payload);
 		},
 		None => {
-			metadata.0.remove("anomaly");
+			metadata.0.remove(key);
 		},
 	}
 	// The access-log snapshot is taken before guardrails run, so update the log copy too.
@@ -794,6 +882,9 @@ pub(crate) fn publish_anomaly(
 #[derive(Clone)]
 struct SequenceTentativeAnomaly;
 
+#[derive(Clone)]
+struct SequenceTentativeSoftDrift;
+
 pub(crate) fn had_tentative_anomaly(req_ctx: &IncomingRequestContext) -> bool {
 	req_ctx
 		.extensions()
@@ -807,9 +898,26 @@ pub(crate) fn clear_tentative_anomaly(req_ctx: &mut IncomingRequestContext) {
 		.remove::<SequenceTentativeAnomaly>();
 }
 
+pub(crate) fn had_tentative_soft_drift(req_ctx: &IncomingRequestContext) -> bool {
+	req_ctx
+		.extensions()
+		.get::<SequenceTentativeSoftDrift>()
+		.is_some()
+}
+
+pub(crate) fn clear_tentative_soft_drift(req_ctx: &mut IncomingRequestContext) {
+	req_ctx
+		.extensions_mut()
+		.remove::<SequenceTentativeSoftDrift>();
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::mcp::guardrails::soft::{
+		AlphaConfig, AlphaRule, SoftConfig, SoftProfile, SoftTransition, alpha_hash_hex,
+		profile_hash_hex,
+	};
 	use crate::mcp::history::{CallRecord, HistoryKey, McpHistoryStore};
 
 	fn record(tool: &str) -> CallRecord {
@@ -1013,6 +1121,7 @@ mod tests {
 			],
 			action: SequenceAction::Reject,
 			compiled: Default::default(),
+			soft: None,
 		};
 		let warnings = processor.warnings();
 		assert_eq!(warnings.len(), 2, "unexpected warnings: {warnings:?}");
@@ -1118,6 +1227,7 @@ mod tests {
 			rules: vec![RuleEntry::Legacy(SequenceRule::DenyTool("echo".into()))],
 			action: SequenceAction::Reject,
 			compiled: Default::default(),
+			soft: None,
 		};
 		let (parts, _) = ::http::Request::new(()).into_parts();
 		let mut ctx = IncomingRequestContext::new(&parts);
@@ -1138,7 +1248,7 @@ mod tests {
 			let args = json!({});
 			let eval = policy.atoms.evaluate(tool, Some(&args));
 			let tool_name: Strng = (*tool).to_string().into();
-			match store.evaluate_sequence(&key, policy.clone(), eval, tool_name) {
+			match store.evaluate_sequence(&key, policy.clone(), eval, tool_name, None) {
 				SequenceEvaluation::Pending { commit, .. } => {
 					let record = CallRecord::new("mcp", *tool);
 					store
@@ -1161,6 +1271,54 @@ mod tests {
 		json!({"name": tool, "arguments": arguments})
 	}
 
+	fn soft_config(threshold: usize, action: SequenceAction) -> SoftConfig {
+		let alpha = AlphaConfig {
+			default_symbol: "unknown".into(),
+			rules: vec![
+				AlphaRule {
+					symbol: "read".into(),
+					matcher: ToolMatch::Name("fs.read".into()),
+				},
+				AlphaRule {
+					symbol: "write".into(),
+					matcher: ToolMatch::Name("fs.write".into()),
+				},
+			],
+		};
+		let alpha_hash = alpha_hash_hex(&alpha).expect("alpha hash");
+		let mut profile = SoftProfile {
+			version: 1,
+			alpha_hash,
+			alphabet: vec!["read".into(), "write".into()],
+			num_states: 3,
+			initial_state: 0,
+			accepting_states: vec![0, 1, 2],
+			transitions: vec![
+				SoftTransition {
+					from: 0,
+					symbol: 0,
+					to: 1,
+				},
+				SoftTransition {
+					from: 1,
+					symbol: 1,
+					to: 2,
+				},
+			],
+			metadata: json!({}),
+			profile_hash: String::new(),
+		};
+		profile.profile_hash = profile_hash_hex(&profile).expect("profile hash");
+		SoftConfig {
+			alpha_path: None,
+			alpha: Some(alpha),
+			profile_path: None,
+			profile: Some(profile),
+			threshold,
+			action,
+		}
+	}
+
 	#[test]
 	fn check_denies_the_call_that_completes_a_pattern() {
 		let processor = SequenceProcessor {
@@ -1171,6 +1329,7 @@ mod tests {
 			]))],
 			action: SequenceAction::Reject,
 			compiled: Default::default(),
+			soft: None,
 		};
 		let (mut ctx, _store, _key) = context_with_history(&processor, &["increment", "decrement"]);
 		let params = call_params("echo", json!({}));
@@ -1194,6 +1353,7 @@ mod tests {
 			)))],
 			action: SequenceAction::Reject,
 			compiled: Default::default(),
+			soft: None,
 		};
 		let (mut ctx, _store, _key) = context_with_history(&processor, &[]);
 		let allowed = call_params("shell.exec", json!({"command": "ls"}));
@@ -1218,6 +1378,7 @@ mod tests {
 			})],
 			action: SequenceAction::Flag,
 			compiled: Default::default(),
+			soft: None,
 		};
 		let (mut ctx, _store, _key) = context_with_history(&processor, &["increment"]);
 		let params = call_params("echo", json!({}));
@@ -1251,5 +1412,66 @@ mod tests {
 		assert_eq!(policy.rules[1].description, "seq(call(a) -> call(b))");
 		assert_eq!(policy.rules[2].id, "rule_2");
 		assert!(matches!(policy.rules[2].action, SequenceAction::Reject));
+	}
+
+	#[test]
+	fn soft_only_processor_flags_drift_without_hard_rules() {
+		let processor = SequenceProcessor {
+			rules: vec![],
+			action: SequenceAction::Reject,
+			soft: Some(soft_config(0, SequenceAction::Flag)),
+			compiled: Default::default(),
+		};
+		let (mut ctx, _store, _key) = context_with_history(&processor, &[]);
+		let params = call_params("echo", json!({}));
+		assert!(
+			check(&processor, "tools/call", Some(&params), &mut ctx).is_none(),
+			"a soft flag must not reject the call"
+		);
+		let metadata = ctx
+			.extensions()
+			.get::<McpGuardrailsDynamicMetadata>()
+			.expect("soft metadata is recorded");
+		let drift = metadata.0.get("softDrift").expect("softDrift entry");
+		assert_eq!(drift["threshold"], 0);
+		assert_eq!(drift["unknownSymbol"], true);
+		assert!(drift["score"].as_u64().expect("score") > 0);
+		assert!(ctx.extensions().get::<PendingSequenceCommits>().is_some());
+	}
+
+	#[test]
+	fn soft_only_processor_rejects_above_threshold() {
+		let processor = SequenceProcessor {
+			rules: vec![],
+			action: SequenceAction::Reject,
+			soft: Some(soft_config(0, SequenceAction::Reject)),
+			compiled: Default::default(),
+		};
+		let (mut ctx, _store, _key) = context_with_history(&processor, &[]);
+		let params = call_params("echo", json!({}));
+		let error = check(&processor, "tools/call", Some(&params), &mut ctx)
+			.expect("soft reject must deny the call");
+		assert!(
+			error.message.contains("soft drift score"),
+			"unexpected message: {error:?}"
+		);
+	}
+
+	#[test]
+	fn soft_config_parses_paths_and_defaults_action_to_flag() {
+		let processor: SequenceProcessor = serde_json::from_value(json!({
+			"rules": [],
+			"soft": {
+				"alphaPath": "alpha.yaml",
+				"profilePath": "soft.json",
+				"threshold": 2
+			}
+		}))
+		.expect("soft config parses");
+		let soft = processor.soft.expect("soft layer is present");
+		assert_eq!(soft.alpha_path.as_deref(), Some("alpha.yaml"));
+		assert_eq!(soft.profile_path.as_deref(), Some("soft.json"));
+		assert_eq!(soft.threshold, 2);
+		assert!(matches!(soft.action, SequenceAction::Flag));
 	}
 }

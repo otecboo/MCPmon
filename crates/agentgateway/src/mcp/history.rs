@@ -48,9 +48,10 @@ use rmcp::transport::common::http_header::HEADER_SESSION_ID;
 
 use crate::mcp::guardrails::pattern::{AtomEval, PatternState};
 use crate::mcp::guardrails::sequence::{
-	CompiledPolicy, PendingSequenceCommit, PolicyFingerprint, SequenceCommit, SequenceEvaluation,
-	SequenceFlag, SequenceReject,
+	CompiledPolicy, PendingSequenceCommit, PolicyFingerprint, SequenceAction, SequenceCommit,
+	SequenceEvaluation, SequenceFlag, SequenceReject,
 };
+use crate::mcp::guardrails::soft::{SoftDrift, SoftEvent, SoftFingerprint, SoftState};
 use crate::mcp::upstream::IncomingRequestContext;
 use crate::types::agent::ResourceName;
 use crate::{apply, schema};
@@ -332,6 +333,8 @@ struct Bucket {
 	/// Hard-policy monitors keyed by hard-policy fingerprint. Soft profiles (step 3) must be
 	/// keyed by their own fingerprint so a hard-rule reload does not reset accumulated soft state.
 	monitors: HashMap<PolicyFingerprint, MonitorState>,
+	/// Soft alignment states keyed by profile+threshold fingerprint, independent of hard rules.
+	soft_monitors: HashMap<SoftFingerprint, SoftMonitorState>,
 }
 
 /// Per-policy state of the sequence monitor inside one session bucket.
@@ -341,11 +344,18 @@ struct MonitorState {
 	revision: u64,
 }
 
+#[derive(Debug, Clone)]
+struct SoftMonitorState {
+	state: SoftState,
+	revision: u64,
+}
+
 fn new_bucket(max_entries: usize) -> Bucket {
 	Bucket {
 		entries: VecDeque::with_capacity(max_entries.min(8)),
 		last_seen: Instant::now(),
 		monitors: HashMap::new(),
+		soft_monitors: HashMap::new(),
 	}
 }
 
@@ -412,76 +422,88 @@ impl McpHistoryStore {
 		policy: Arc<CompiledPolicy>,
 		eval: AtomEval,
 		tool: Strng,
+		soft_event: Option<SoftEvent>,
 	) -> SequenceEvaluation {
 		enum Outcome {
 			Pending {
 				revision: u64,
 				entries_len: usize,
 				flag: Option<usize>,
+				soft_expected_revision: Option<u64>,
+				soft_drift: Option<SoftDrift>,
 			},
-			Rejected {
-				index: usize,
-			},
+			Rejected(SequenceReject),
 		}
 
 		let mut inner = self.inner.lock();
-		let outcome = match inner.buckets.get_mut(key) {
-			Some(bucket) => {
-				bucket.last_seen = Instant::now();
-				let entries_len = bucket.entries.len();
-				if let Some(monitor) = bucket.monitors.get(&policy.fingerprint) {
-					let step = policy.evaluate(&monitor.hard, &eval);
-					if let Some(index) = step.reject {
-						Outcome::Rejected { index }
-					} else {
-						Outcome::Pending {
-							revision: monitor.revision,
-							entries_len,
-							flag: step.flag,
-						}
-					}
-				} else {
-					let initial = policy.initial_states();
-					let step = policy.evaluate(&initial, &eval);
-					if let Some(index) = step.reject {
-						Outcome::Rejected { index }
-					} else {
-						Outcome::Pending {
-							revision: 0,
-							entries_len,
-							flag: step.flag,
-						}
-					}
-				}
-			},
-			None => {
-				let initial = policy.initial_states();
-				let step = policy.evaluate(&initial, &eval);
-				if let Some(index) = step.reject {
-					Outcome::Rejected { index }
-				} else {
-					Outcome::Pending {
-						revision: 0,
-						entries_len: 0,
-						flag: step.flag,
-					}
-				}
-			},
-		};
-		match outcome {
-			Outcome::Rejected { index } => {
+		let outcome = {
+			let bucket = inner.buckets.get(key);
+			let entries_len = bucket.map(|bucket| bucket.entries.len()).unwrap_or(0);
+			let (hard_step, hard_revision) =
+				match bucket.and_then(|bucket| bucket.monitors.get(&policy.fingerprint)) {
+					Some(monitor) => (policy.evaluate(&monitor.hard, &eval), monitor.revision),
+					None => {
+						let initial = policy.initial_states();
+						(policy.evaluate(&initial, &eval), 0)
+					},
+				};
+			if let Some(index) = hard_step.reject {
 				let rule = &policy.rules[index];
-				*inner.rejected_attempts.entry(rule.id.clone()).or_insert(0) += 1;
-				SequenceEvaluation::Rejected(SequenceReject {
+				Outcome::Rejected(SequenceReject {
 					rule_id: rule.id.clone(),
 					description: rule.description.clone(),
 					raced: false,
 				})
+			} else {
+				let mut soft_expected_revision = None;
+				let mut soft_drift = None;
+				let mut soft_reject = None;
+				if let (Some(soft), Some(event)) = (policy.soft.as_ref(), soft_event.as_ref()) {
+					let (soft_step, soft_revision) =
+						match bucket.and_then(|bucket| bucket.soft_monitors.get(&soft.fingerprint)) {
+							Some(monitor) => (soft.step(&monitor.state, event), monitor.revision),
+							None => (soft.step(&soft.initial_state(), event), 0),
+						};
+					soft_expected_revision = Some(soft_revision);
+					if let Some(drift) = soft.drift(&soft_step, event) {
+						match soft.action {
+							SequenceAction::Reject => {
+								soft_reject = Some(SequenceReject {
+									rule_id: format!("soft:{}", soft.profile_hash),
+									description: Self::soft_description(&drift),
+									raced: false,
+								});
+							},
+							SequenceAction::Flag => soft_drift = Some(drift),
+						}
+					}
+				}
+				match soft_reject {
+					Some(reject) => Outcome::Rejected(reject),
+					None => Outcome::Pending {
+						revision: hard_revision,
+						entries_len,
+						flag: hard_step.flag,
+						soft_expected_revision,
+						soft_drift,
+					},
+				}
+			}
+		};
+		match outcome {
+			Outcome::Rejected(reject) => {
+				*inner
+					.rejected_attempts
+					.entry(reject.rule_id.clone())
+					.or_insert(0) += 1;
+				SequenceEvaluation::Rejected(reject)
 			},
 			Outcome::Pending {
 				revision,
 				entries_len,
 				flag,
+				soft_expected_revision,
+				soft_drift,
 			} => {
 				let flag = flag.map(|index| {
 					let rule = &policy.rules[index];
@@ -498,8 +520,11 @@ impl McpHistoryStore {
 						eval,
 						tool,
 						expected_revision: revision,
+						soft_event,
+						soft_expected_revision,
 					},
 					flag,
+					soft_drift,
 				}
 			},
 		}
@@ -517,8 +542,10 @@ impl McpHistoryStore {
 		record: CallRecord,
 	) -> Result<SequenceCommit, SequenceReject> {
 		struct Plan {
-			updates: Vec<(PolicyFingerprint, u64, Vec<PatternState>)>,
+			hard_updates: Vec<(PolicyFingerprint, u64, Vec<PatternState>)>,
+			soft_updates: Vec<(SoftFingerprint, u64, SoftState)>,
 			flags: Vec<SequenceFlag>,
+			soft_drift: Option<SoftDrift>,
 			reject: Option<SequenceReject>,
 		}
 
@@ -531,12 +558,12 @@ impl McpHistoryStore {
 		let plan = {
 			let current = inner.buckets.get(key);
 			let entries_len = current.map(|bucket| bucket.entries.len()).unwrap_or(0);
-			let mut seen = HashSet::new();
-			let mut updates = Vec::new();
+			let mut seen_hard = HashSet::new();
+			let mut hard_updates = Vec::new();
 			let mut flags = Vec::new();
 			let mut reject = None;
-			for commit in pending {
-				if !seen.insert(commit.policy.fingerprint) {
+			for commit in &pending {
+				if !seen_hard.insert(commit.policy.fingerprint) {
 					continue;
 				}
 				let (step, revision) =
@@ -569,11 +596,50 @@ impl McpHistoryStore {
 						history_length: entries_len,
 					});
 				}
-				updates.push((commit.policy.fingerprint, revision + 1, step.next_states));
+				hard_updates.push((commit.policy.fingerprint, revision + 1, step.next_states));
+			}
+
+			let mut soft_updates = Vec::new();
+			let mut soft_drift = None;
+			if reject.is_none() {
+				let mut seen_soft = HashSet::new();
+				for commit in &pending {
+					let (Some(soft), Some(event)) = (commit.policy.soft.as_ref(), commit.soft_event.as_ref())
+					else {
+						continue;
+					};
+					let (soft_step, soft_revision) =
+						match current.and_then(|bucket| bucket.soft_monitors.get(&soft.fingerprint)) {
+							Some(monitor) => (soft.step(&monitor.state, event), monitor.revision),
+							None => (soft.step(&soft.initial_state(), event), 0),
+						};
+					let raced = commit
+						.soft_expected_revision
+						.map(|expected| expected != soft_revision)
+						.unwrap_or(false);
+					if let Some(drift) = soft.drift(&soft_step, event) {
+						if soft.action == SequenceAction::Reject {
+							reject = Some(SequenceReject {
+								rule_id: format!("soft:{}", soft.profile_hash),
+								description: Self::soft_description(&drift),
+								raced,
+							});
+							break;
+						}
+						if soft_drift.is_none() {
+							soft_drift = Some(drift);
+						}
+					}
+					if seen_soft.insert(soft.fingerprint) {
+						soft_updates.push((soft.fingerprint, soft_revision + 1, soft_step.next));
+					}
+				}
 			}
 			Plan {
-				updates,
+				hard_updates,
+				soft_updates,
 				flags,
+				soft_drift,
 				reject,
 			}
 		};
@@ -597,14 +663,29 @@ impl McpHistoryStore {
 			.buckets
 			.entry(key.clone())
 			.or_insert_with(|| new_bucket(max_entries));
-		for (fingerprint, revision, hard) in plan.updates {
+		for (fingerprint, revision, hard) in plan.hard_updates {
 			bucket
 				.monitors
 				.insert(fingerprint, MonitorState { hard, revision });
 		}
+		for (fingerprint, revision, state) in plan.soft_updates {
+			bucket
+				.soft_monitors
+				.insert(fingerprint, SoftMonitorState { state, revision });
+		}
 		push_bounded(&mut bucket.entries, record, max_entries);
 		bucket.last_seen = Instant::now();
-		Ok(SequenceCommit { flags: plan.flags })
+		Ok(SequenceCommit {
+			flags: plan.flags,
+			soft_drift: plan.soft_drift,
+		})
+	}
+
+	fn soft_description(drift: &SoftDrift) -> String {
+		format!(
+			"soft drift score {} > threshold {} (profile {})",
+			drift.score, drift.threshold, drift.profile_hash
+		)
 	}
 
 	/// Number of rejections attributed to one rule id, across both phases.
@@ -631,6 +712,21 @@ impl McpHistoryStore {
 			.buckets
 			.get(key)
 			.and_then(|bucket| bucket.monitors.get(&fingerprint))
+			.map(|monitor| monitor.revision)
+	}
+
+	/// Current soft-alignment revision for a profile+threshold fingerprint.
+	pub fn soft_monitor_revision(
+		&self,
+		key: &HistoryKey,
+		fingerprint: SoftFingerprint,
+	) -> Option<u64> {
+		self
+			.inner
+			.lock()
+			.buckets
+			.get(key)
+			.and_then(|bucket| bucket.soft_monitors.get(&fingerprint))
 			.map(|monitor| monitor.revision)
 	}
 
@@ -678,6 +774,9 @@ mod tests {
 	use super::*;
 	use crate::mcp::guardrails::pattern::{Pattern, RuleSpec};
 	use crate::mcp::guardrails::sequence::{RuleEntry, SequenceAction, SequenceRule};
+	use crate::mcp::guardrails::soft::{
+		AlphaConfig, SoftConfig, SoftProfile, alpha_hash_hex, profile_hash_hex,
+	};
 
 	fn backend() -> ResourceName {
 		ResourceName {
@@ -855,7 +954,7 @@ mod tests {
 		tool: &str,
 	) -> PendingSequenceCommit {
 		let eval = policy.atoms.evaluate(tool, None);
-		match store.evaluate_sequence(key, policy.clone(), eval, tool.to_string().into()) {
+		match store.evaluate_sequence(key, policy.clone(), eval, tool.to_string().into(), None) {
 			SequenceEvaluation::Pending { commit, .. } => commit,
 			SequenceEvaluation::Rejected(reject) => {
 				panic!("unexpected Phase-1 reject: {}", reject.description)
@@ -909,7 +1008,7 @@ mod tests {
 
 		let reject_policy = legacy_policy(SequenceRule::DenyTool("b".into()));
 		let eval = reject_policy.atoms.evaluate("b", None);
-		match store.evaluate_sequence(&key, reject_policy.clone(), eval, "b".into()) {
+		match store.evaluate_sequence(&key, reject_policy.clone(), eval, "b".into(), None) {
 			SequenceEvaluation::Rejected(reject) => assert_eq!(reject.rule_id, "rule_0"),
 			_ => panic!("the banned tool must be rejected in Phase 1"),
 		}
@@ -956,7 +1055,7 @@ mod tests {
 
 		let store = McpHistoryStore::new();
 		let key = HistoryKey::new("mcp", "priority", None);
-		match store.evaluate_sequence(&key, policy.clone(), eval, "a".into()) {
+		match store.evaluate_sequence(&key, policy.clone(), eval, "a".into(), None) {
 			SequenceEvaluation::Rejected(reject) => assert_eq!(reject.rule_id, "reject_a"),
 			_ => panic!("the reject rule must win over the preceding flag rule"),
 		}
@@ -979,8 +1078,9 @@ mod tests {
 		let store = McpHistoryStore::new();
 		let key = HistoryKey::new("mcp", "flag", None);
 		let eval = policy.atoms.evaluate("a", None);
-		let (commit, flag) = match store.evaluate_sequence(&key, policy.clone(), eval, "a".into()) {
-			SequenceEvaluation::Pending { commit, flag } => (commit, flag),
+		let (commit, flag) = match store.evaluate_sequence(&key, policy.clone(), eval, "a".into(), None)
+		{
+			SequenceEvaluation::Pending { commit, flag, .. } => (commit, flag),
 			SequenceEvaluation::Rejected(reject) => panic!("unexpected reject: {}", reject.description),
 		};
 		let flag = flag.expect("Phase 1 reports the tentative flag");
@@ -1008,6 +1108,100 @@ mod tests {
 		assert_ne!(first.fingerprint, second.fingerprint);
 	}
 
+	fn soft_policy(threshold: usize, action: SequenceAction) -> Arc<CompiledPolicy> {
+		let alpha = AlphaConfig {
+			default_symbol: "unknown".into(),
+			rules: vec![],
+		};
+		let alpha_hash = alpha_hash_hex(&alpha).expect("alpha hash");
+		let mut profile = SoftProfile {
+			version: 1,
+			alpha_hash,
+			alphabet: vec!["known".into()],
+			num_states: 1,
+			initial_state: 0,
+			accepting_states: vec![0],
+			transitions: vec![],
+			metadata: json!({}),
+			profile_hash: String::new(),
+		};
+		profile.profile_hash = profile_hash_hex(&profile).expect("profile hash");
+		let config = SoftConfig {
+			alpha_path: None,
+			alpha: Some(alpha),
+			profile_path: None,
+			profile: Some(profile),
+			threshold,
+			action,
+		};
+		Arc::new(CompiledPolicy::compile_with_soft(
+			&[],
+			SequenceAction::Reject,
+			Some(&config),
+		))
+	}
+
+	#[test]
+	fn soft_drift_is_flagged_and_committed() {
+		let policy = soft_policy(0, SequenceAction::Flag);
+		let store = McpHistoryStore::new();
+		let key = HistoryKey::new("mcp", "soft", None);
+		let event = policy
+			.soft_event("echo", None)
+			.expect("soft layer is compiled");
+		let eval = policy.atoms.evaluate("echo", None);
+		match store.evaluate_sequence(&key, policy.clone(), eval, "echo".into(), Some(event)) {
+			SequenceEvaluation::Pending {
+				commit,
+				flag,
+				soft_drift,
+			} => {
+				assert!(flag.is_none());
+				let drift = soft_drift.expect("the unknown symbol drifts at threshold 0");
+				assert!(drift.unknown_symbol);
+				let committed = store
+					.commit_sequence(&key, vec![commit], CallRecord::new("mcp", "echo"))
+					.expect("soft flag commits");
+				assert!(committed.soft_drift.is_some());
+				assert_eq!(
+					store.soft_monitor_revision(&key, policy.soft.as_ref().expect("soft").fingerprint,),
+					Some(1)
+				);
+			},
+			_ => panic!("expected a soft flag pending commit"),
+		}
+	}
+
+	#[test]
+	fn soft_reject_does_not_commit_state_or_history() {
+		let policy = soft_policy(0, SequenceAction::Reject);
+		let store = McpHistoryStore::new();
+		let key = HistoryKey::new("mcp", "soft-reject", None);
+		let event = policy
+			.soft_event("echo", None)
+			.expect("soft layer is compiled");
+		let eval = policy.atoms.evaluate("echo", None);
+		match store.evaluate_sequence(&key, policy.clone(), eval, "echo".into(), Some(event)) {
+			SequenceEvaluation::Rejected(reject) => {
+				assert!(reject.rule_id.starts_with("soft:"));
+				assert!(reject.description.contains("soft drift score"));
+			},
+			_ => panic!("expected a soft rejection"),
+		}
+		assert!(store.snapshot(&key).is_empty());
+		assert_eq!(
+			store.soft_monitor_revision(&key, policy.soft.as_ref().expect("soft").fingerprint,),
+			None
+		);
+		assert_eq!(
+			store.rejected_attempts(&format!(
+				"soft:{}",
+				policy.soft.as_ref().expect("soft").profile_hash
+			)),
+			1
+		);
+	}
+
 	#[test]
 	fn phase_two_recompute_can_clear_a_tentative_flag() {
 		let policy = Arc::new(CompiledPolicy::compile(
@@ -1028,8 +1222,8 @@ mod tests {
 		// Phase 1 for b sees the completing `a -> b` suffix and tentatively flags.
 		let eval_b = policy.atoms.evaluate("b", None);
 		let (pending_b, tentative) =
-			match store.evaluate_sequence(&key, policy.clone(), eval_b, "b".into()) {
-				SequenceEvaluation::Pending { commit, flag } => (commit, flag),
+			match store.evaluate_sequence(&key, policy.clone(), eval_b, "b".into(), None) {
+				SequenceEvaluation::Pending { commit, flag, .. } => (commit, flag),
 				_ => panic!("b must be pending"),
 			};
 		assert!(

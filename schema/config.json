@@ -3119,6 +3119,18 @@
               "$ref": "#/$defs/SequenceAction",
               "default": "reject"
             },
+            "soft": {
+              "description": "Optional soft-drift layer: abstraction α, reference profile and threshold.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SoftConfig"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
             "kind": {
               "type": "string",
               "const": "sequence"
@@ -5456,6 +5468,197 @@
           ],
           "additionalProperties": false
         }
+      ]
+    },
+    "SoftConfig": {
+      "description": "Soft-layer configuration inside a sequence processor.",
+      "type": "object",
+      "properties": {
+        "alphaPath": {
+          "description": "Path to `alpha.yaml`, resolved relative to the process working directory.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "alpha": {
+          "description": "Inline alpha configuration; mutually exclusive with `alphaPath`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AlphaConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "profilePath": {
+          "description": "Path to `soft.json`, resolved relative to the process working directory.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "profile": {
+          "description": "Inline soft profile; mutually exclusive with `profilePath`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SoftProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "threshold": {
+          "description": "Drift threshold θ. Distance above θ is a drift.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "action": {
+          "description": "`flag` (default) or `reject` when the distance exceeds θ.",
+          "$ref": "#/$defs/SequenceAction",
+          "default": "flag"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "threshold"
+      ]
+    },
+    "AlphaConfig": {
+      "description": "Abstraction of a concrete call into a finite symbol.",
+      "type": "object",
+      "properties": {
+        "defaultSymbol": {
+          "description": "Symbol returned when no rule matches.",
+          "type": "string"
+        },
+        "rules": {
+          "description": "Ordered rules; the first match wins.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AlphaRule"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "defaultSymbol"
+      ]
+    },
+    "AlphaRule": {
+      "description": "One abstraction rule.",
+      "type": "object",
+      "properties": {
+        "symbol": {
+          "description": "Symbol produced for a matching call.",
+          "type": "string"
+        },
+        "match": {
+          "description": "Tool matcher reused from the hard-rule vocabulary.",
+          "$ref": "#/$defs/ToolMatch"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "symbol",
+        "match"
+      ]
+    },
+    "SoftProfile": {
+      "description": "A compiled benign-behavior profile (`soft.json`).",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "alphaHash": {
+          "type": "string"
+        },
+        "alphabet": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "numStates": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "initialState": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "acceptingStates": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          }
+        },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SoftTransition"
+          }
+        },
+        "metadata": {
+          "description": "Trainer provenance; deliberately excluded from `profileHash`.",
+          "default": null
+        },
+        "profileHash": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "alphaHash",
+        "alphabet",
+        "numStates",
+        "initialState",
+        "acceptingStates",
+        "transitions",
+        "profileHash"
+      ]
+    },
+    "SoftTransition": {
+      "description": "One transition of the reference automaton.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "symbol": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "to": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "symbol",
+        "to"
       ]
     },
     "Authorization": {

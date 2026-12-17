@@ -9,6 +9,7 @@
 #   bash eval/run_experiment.sh enforce  eval/data/synthetic.jsonl
 #   bash eval/run_experiment.sh naive    eval/data/synthetic.jsonl
 #   bash eval/run_experiment.sh baseline eval/data/synthetic.jsonl
+#   SOFT_CONFIG=/tmp/soft-config.yaml bash eval/run_experiment.sh soft eval/data/hard.jsonl hard-t1
 #
 # Optional: PYTHON=python3.12 bash eval/run_experiment.sh ...   (default: python3)
 set -euo pipefail
@@ -19,7 +20,7 @@ DATASET="${2:?usage: run_experiment.sh <mode> <dataset.jsonl>}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-CONFIG="examples/mcp-guardrails/${MODE}/config.yaml"
+CONFIG="${SOFT_CONFIG:-examples/mcp-guardrails/${MODE}/config.yaml}"
 # Two runs of the same mode (train, holdout) must not overwrite each other: the dataset stem
 # supplies a label, so `stepshield-train.jsonl` writes `stepshield-train.json`.
 STEM="$(basename "${DATASET%.jsonl}")"
@@ -40,9 +41,12 @@ case "$MODE" in
   # The sequence-only policy bans no real tool by name; `diagnostics.probe` exists only so
   # this guard can tell it apart from the baseline.
   hard | hard_naive) EXPECT=deny; PROBE_TOOL=diagnostics.probe; PROBE_ARG="" ;;
+  # Soft-only policy; `SOFT_CONFIG` supplies alpha/profile paths and the threshold. The hard
+  # diagnostics probe is present only so this guard can prove which policy is live.
+  soft) EXPECT=deny; PROBE_TOOL=diagnostics.probe; PROBE_ARG="" ;;
   baseline) EXPECT=allow; PROBE_TOOL=shell.exec; PROBE_ARG="" ;;
   *)
-    echo "unknown mode: $MODE (expected enforce, naive, stepshield or baseline)" >&2
+    echo "unknown mode: $MODE (expected enforce, naive, stepshield, hard, soft or baseline)" >&2
     exit 2
     ;;
 esac

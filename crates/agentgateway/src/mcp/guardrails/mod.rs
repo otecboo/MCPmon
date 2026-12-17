@@ -41,6 +41,7 @@ pub mod methods;
 pub mod pattern;
 pub mod phase;
 pub mod sequence;
+pub mod soft;
 
 pub use phase::Phase;
 
@@ -147,7 +148,7 @@ impl McpGuardrails {
 			let ProcessorKind::Sequence(sequence) = &processor.kind else {
 				continue;
 			};
-			if sequence.rules.is_empty() {
+			if sequence.rules.is_empty() && sequence.soft.is_none() {
 				out.push("mcpGuardrails: sequence processor has no rules and will never match".to_string());
 			}
 			// Unusable argument predicates (no matcher, invalid regex) are config errors the
